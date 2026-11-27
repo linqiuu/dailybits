@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { CalendarClock, Check, Users } from "lucide-react";
-import { Card } from "./card";
 
 interface LearningCatalogCardProps {
   href: string;
@@ -24,22 +23,24 @@ export function LearningCatalogCard({
   icon: Icon, tone = "blue", activity, subscribed, action,
 }: LearningCatalogCardProps) {
   return (
-    <Card className="learning-card" data-tone={tone}>
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="learning-mark"><Icon className="size-5" aria-hidden /></span>
-        <div className="min-w-0 flex-1">
+    <article className="learning-card" data-tone={tone}>
+      <div className="learning-body">
+        <div className="learning-cover">
+          <Icon className="size-4" aria-hidden />
+          <strong>{count}</strong><span>{countLabel}</span>
+        </div>
+        <div className="min-w-0">
           <h2 className="learning-title">
             <Link href={href} className="learning-link" title={title}>{title}</Link>
           </h2>
-          <p className="mt-1 truncate text-xs text-muted-foreground" title={creator}>{creator}</p>
+          <div className="learning-meta">
+            <span className="truncate" title={creator}>{creator}</span>
+            <span className="inline-flex shrink-0 items-center gap-1"><Users className="size-3.5" aria-hidden />{subscribers} 人订阅</span>
+          </div>
+          {description ? <p className="learning-description">{description}</p> : null}
         </div>
       </div>
-      {description ? <p className="learning-description">{description}</p> : null}
-      <div className="learning-meta">
-        <span><strong>{count}</strong> {countLabel}</span>
-        <span className="inline-flex items-center gap-1.5"><Users className="size-3.5" aria-hidden /><strong>{subscribers}</strong> 人订阅</span>
-      </div>
-      {activity ? <div className="text-xs text-muted-foreground">{activity}</div> : null}
+      {activity ? <p className="text-xs text-muted-foreground">{activity}</p> : null}
       <div className="learning-footer">
         <span className="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-muted-foreground" title={schedule}>
           <CalendarClock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -49,6 +50,6 @@ export function LearningCatalogCard({
           {subscribed ? <span className="inline-flex items-center gap-1 text-xs font-medium text-success"><Check className="size-3.5" aria-hidden />已订阅</span> : action}
         </div>
       </div>
-    </Card>
+    </article>
   );
 }

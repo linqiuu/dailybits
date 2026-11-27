@@ -6,6 +6,7 @@ import {
   Plus,
   UploadCloud,
 } from "lucide-react";
+import { Suspense } from "react";
 import Link from "next/link";
 import { BankExplorer } from "@/components/bank/bank-explorer";
 import { DigestSubscriptionList } from "@/components/dashboard/digest-subscription-list";
@@ -17,8 +18,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DiscoveryTabs } from "@/components/layout/discovery-tabs";
 import {
-  Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
@@ -61,8 +62,19 @@ export default function Home() {
   return (
     <div className="home-index page-enter">
       <section className="home-frame">
+        <Suspense fallback={<h1 className="home-title">发现内容</h1>}>
+        <DiscoveryTabs>
         <div className="home-command">
-          <h1 className="home-title">发现内容</h1>
+          <div className="home-heading">
+            <h1 className="home-title">发现内容</h1>
+            <TabsList aria-label="内容频道" variant="line" className="home-channel-list">
+              {channels.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} className="home-channel-tab">
+                  <Icon className="size-4" aria-hidden />{label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
           <div className="home-actions">
             <Button
               className="h-9 text-muted-foreground"
@@ -101,27 +113,6 @@ export default function Home() {
           </div>
         </div>
 
-        <Tabs defaultValue="banks" className="home-workspace">
-          <div className="home-channel-rail">
-            <TabsList variant="line" className="home-channel-list">
-              {channels.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <TabsTrigger
-                    key={item.value}
-                    value={item.value}
-                    className="home-channel-tab"
-                  >
-                    <span className="home-channel-icon">
-                      <Icon className="size-4 shrink-0" aria-hidden />
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </div>
-
           <div className="home-feed-panel">
             <TabsContent value="banks" className="home-panel">
               <BankExplorer showCreate={false} emptyVariant="compact" layout="list" />
@@ -133,7 +124,8 @@ export default function Home() {
               <DigestSubscriptionList />
             </TabsContent>
           </div>
-        </Tabs>
+        </DiscoveryTabs>
+        </Suspense>
       </section>
     </div>
   );

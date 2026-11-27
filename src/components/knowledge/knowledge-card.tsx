@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BookMarked, Plus, X } from "lucide-react";
+import { BookMarked, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { isGroupId } from "@/lib/groups/identity";
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +17,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PushTimeFields, pushTimeError } from "@/components/bank/push-time-fields";
 import {
   DEFAULT_KNOWLEDGE_PUSH_TIMES,
   MAX_KNOWLEDGE_SUBSCRIPTIONS_PER_TARGET,
-  MAX_PUSH_TIMES_PER_SUBSCRIPTION,
 } from "@/types";
 import { SubscriptionPolicyFields } from "@/components/bank/subscription-policy-fields";
 import type { LearningSubscriptionMode, SubscriptionPushOrder } from "@/types";
@@ -66,30 +64,18 @@ export function KnowledgeCard({
   ]);
   const [mode, setMode] = useState(recommendedSubscriptionMode);
   const [pushOrder, setPushOrder] = useState<SubscriptionPushOrder>("SEQUENTIAL");
-  const [newTime, setNewTime] = useState(DEFAULT_KNOWLEDGE_PUSH_TIMES[0]);
   const [loading, setLoading] = useState(false);
 
   const atSubLimit = subscriptionCount >= MAX_KNOWLEDGE_SUBSCRIPTIONS_PER_TARGET;
-  const atTimeLimit = pushTimes.length >= MAX_PUSH_TIMES_PER_SUBSCRIPTION;
-
-  const addTime = () => {
-    const val = newTime.trim();
-    if (!val || !/^\d{2}:\d{2}$/.test(val)) {
-      toast.error("请输入有效的 HH:MM 格式时间");
-      return;
-    }
-    if (pushTimes.includes(val)) return;
-    if (atTimeLimit) return;
-    setPushTimes((prev) => [...prev, val].sort());
-  };
 
   const handleSubscribe = async () => {
     if (targetType === "GROUP" && !isGroupId(targetId)) {
       toast.error("群号无效，请重新选择接收群");
       return;
     }
-    if (pushTimes.length === 0) {
-      toast.error("请至少添加一个推送时间");
+    const timeError = pushTimeError(pushTimes);
+    if (timeError) {
+      toast.error(timeError);
       return;
     }
     setLoading(true);
@@ -121,7 +107,7 @@ export function KnowledgeCard({
       href={`/knowledge/${id}`}
       title={title}
       description={description}
-      creator={`${creator.name ?? "未知"}${creator.uid ? ` · ${creator.uid}` : ""}`}
+      creator={creator.name || "未知创建者"}
       count={pointCount}
       countLabel="张知识卡"
       subscribers={subCount}
@@ -136,61 +122,33 @@ export function KnowledgeCard({
               订阅数已满
             </Badge>
           ) : (
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger render={<Button className="h-9 gap-1.5 px-3" />}>
+            <Dialog open={open} onOpenChange={(next) => {
+              if (loading) return;
+              if (next) {
+                setMode(recommendedSubscriptionMode);
+                setPushOrder("SEQUENTIAL");
+                setPushTimes([...DEFAULT_KNOWLEDGE_PUSH_TIMES]);
+              }
+              setOpen(next);
+            }}>
+              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-2.5 text-primary" />}>
                 <Plus className="size-3.5" aria-hidden />
                 {targetType === "GROUP" ? "订阅到群" : "订阅"}
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
-                  <DialogTitle>订阅「{title}」</DialogTitle>
+                  <DialogTitle className="break-words pr-8 leading-snug">订阅「{title}」</DialogTitle>
                   {targetType === "GROUP" ? <DialogDescription className="break-all">接收群：{targetId}</DialogDescription> : null}
                 </DialogHeader>
                 <div className="space-y-4">
                   <SubscriptionPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} disabled={loading} />
-                  <div className="space-y-2">
-                    <Label>每日推送时间</Label>
-                    <p className="text-xs text-muted-foreground">
-                      按顺序推送，后续是否接收新内容由订阅模式决定。
-                    </p>
-                    <div className="flex gap-2">
-                      <Input
-                        type="time"
-                        value={newTime}
-                        onChange={(e) => setNewTime(e.target.value)}
-                        className="flex-1"
-                      />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={addTime}
-                        disabled={atTimeLimit}
-                      >
-                        添加
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {pushTimes.map((time) => (
-                      <Badge
-                        key={time}
-                        render={<button type="button" aria-label={`移除 ${time} 推送时间`} />}
-                        className="cursor-pointer bg-primary/10 text-primary hover:bg-primary/20"
-                        onClick={() =>
-                          setPushTimes((prev) => prev.filter((item) => item !== time))
-                        }
-                      >
-                        {time}<X className="size-3" aria-hidden />
-                      </Badge>
-                    ))}
-                  </div>
+                  <PushTimeFields times={pushTimes} onChange={setPushTimes} disabled={loading} />
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>
                     取消
                   </Button>
-                  <Button onClick={handleSubscribe} disabled={loading}>
+                  <Button onClick={handleSubscribe} disabled={loading || !!pushTimeError(pushTimes)}>
                     {loading ? "订阅中..." : targetType === "GROUP" ? "确认订阅到群" : "确认订阅"}
                   </Button>
                 </DialogFooter>

@@ -110,6 +110,8 @@ export function KnowledgeDetailClient({
         </CardHeader>
       </WorkbenchPanel>
 
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="lg:col-start-2 lg:row-start-1">
       {isLoggedIn ? (
         <SubscriptionPanel
           kind="KNOWLEDGE"
@@ -129,7 +131,8 @@ export function KnowledgeDetailClient({
         <Button onClick={startLogin}>登录后订阅</Button>
       )}
 
-      <section>
+      </div>
+      <section className="min-w-0 lg:col-start-1 lg:row-start-1">
         <CardHeader className="px-0">
           <h2 className="text-lg font-semibold">
             知识卡片列表
@@ -148,10 +151,10 @@ export function KnowledgeDetailClient({
               {paginatedPoints.items.map((point) => (
                 <article
                   key={point.id}
-                  className="max-w-4xl border-b py-4 last:border-0"
+                  className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 border-t py-4"
                 >
-                  <p className="mb-2 text-xs text-muted-foreground">
-                    #{point.displayIndex}
+                  <p className="pt-0.5 font-mono text-sm tabular-nums text-muted-foreground">
+                    {String(point.displayIndex).padStart(2, "0")}
                   </p>
                   <MarkdownContent>{point.content}</MarkdownContent>
                 </article>
@@ -193,6 +196,7 @@ export function KnowledgeDetailClient({
           )}
         </CardContent>
       </section>
+      </div>
     </div>
   );
 }

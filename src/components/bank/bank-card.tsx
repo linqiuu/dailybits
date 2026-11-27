@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BookOpenCheck, Clock, Plus, X } from "lucide-react";
+import { BookOpenCheck, Plus } from "lucide-react";
 import { LearningCatalogCard } from "@/components/ui/learning-catalog-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,22 +15,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PushTimeFields, pushTimeError } from "@/components/bank/push-time-fields";
 import { SubscriptionPolicyFields } from "./subscription-policy-fields";
 import type { LearningSubscriptionMode, SubscriptionPushOrder } from "@/types";
 import { toast } from "sonner";
 import { isGroupId } from "@/lib/groups/identity";
 import {
   MAX_SUBSCRIPTIONS_PER_TARGET,
-  MAX_PUSH_TIMES_PER_SUBSCRIPTION,
   DEFAULT_PUSH_TIMES,
   type SubscriptionCadence,
   type SubscriptionScheduleMode,
 } from "@/types";
 import {
   formatSubscriptionSchedule,
-  isValidPushTime,
 } from "@/lib/subscriptions/schedule";
 
 export interface BankCardProps {
@@ -82,7 +79,6 @@ export function BankCard({
   const [subCount, setSubCount] = useState(subscriberCount);
   const [open, setOpen] = useState(false);
   const [pushTimes, setPushTimes] = useState<string[]>([...DEFAULT_PUSH_TIMES]);
-  const [newTime, setNewTime] = useState("08:00");
   const [loading, setLoading] = useState(false);
   const [endCondition, setEndCondition] = useState<"END_AFTER_COMPLETE" | "REPEAT_N_TIMES">(
     "END_AFTER_COMPLETE"
@@ -92,7 +88,6 @@ export function BankCard({
   const [pushOrder, setPushOrder] = useState<SubscriptionPushOrder>("SEQUENTIAL");
 
   const atSubLimit = subscriptionCount >= MAX_SUBSCRIPTIONS_PER_TARGET;
-  const atTimeLimit = pushTimes.length >= MAX_PUSH_TIMES_PER_SUBSCRIPTION;
   const fixedSchedule = subscriptionScheduleMode === "FIXED";
   const scheduleSummary = formatSubscriptionSchedule({
     subscriptionScheduleMode,
@@ -103,24 +98,14 @@ export function BankCard({
   const accuracy =
     answerCount > 0 ? Math.round((correctAnswerCount / answerCount) * 1000) / 10 : null;
 
-  const addTime = () => {
-    const val = newTime.trim();
-    if (!isValidPushTime(val) || pushTimes.includes(val)) return;
-    if (atTimeLimit) return;
-    setPushTimes((prev) => [...prev, val].sort());
-  };
-
-  const removeTime = (t: string) => {
-    setPushTimes((prev) => prev.filter((x) => x !== t));
-  };
-
   const handleSubscribe = async () => {
     if (targetType === "GROUP" && !isGroupId(targetId)) {
       toast.error("群号无效，请重新选择接收群");
       return;
     }
-    if (!fixedSchedule && pushTimes.length === 0) {
-      toast.error("请至少添加一个推送时间");
+    const timeError = !fixedSchedule && pushTimeError(pushTimes);
+    if (timeError) {
+      toast.error(timeError);
       return;
     }
     if (endCondition === "REPEAT_N_TIMES" && (!Number.isFinite(repeatCount) || repeatCount < 1)) {
@@ -163,7 +148,7 @@ export function BankCard({
       href={`/bank/${id}`}
       title={title}
       description={description}
-      creator={`${creator.name ?? "未知"}${creator.uid ? ` · ${creator.uid}` : ""}`}
+      creator={creator.name || "未知创建者"}
       count={questionCount}
       countLabel="道题"
       subscribers={subCount}
@@ -178,76 +163,37 @@ export function BankCard({
               订阅数已满 {MAX_SUBSCRIPTIONS_PER_TARGET}/{MAX_SUBSCRIPTIONS_PER_TARGET}
             </Badge>
           ) : (
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger render={<Button className="h-9 gap-1.5 px-3" />}>
+            <Dialog open={open} onOpenChange={(next) => {
+              if (loading) return;
+              if (next) {
+                setMode(recommendedSubscriptionMode);
+                setPushOrder("SEQUENTIAL");
+                setPushTimes([...DEFAULT_PUSH_TIMES]);
+                setEndCondition("END_AFTER_COMPLETE");
+                setRepeatCount(0);
+              }
+              setOpen(next);
+            }}>
+              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-2.5 text-primary" />}>
                 <Plus className="size-3.5" aria-hidden />
                 {targetType === "GROUP" ? "订阅到群" : "订阅"}
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
-                  <DialogTitle>订阅「{title}」</DialogTitle>
+                  <DialogTitle className="break-words pr-8 leading-snug">订阅「{title}」</DialogTitle>
                   {targetType === "GROUP" ? <DialogDescription className="break-all">接收群：{targetId}</DialogDescription> : null}
                 </DialogHeader>
                 <div className="space-y-4">
                   <SubscriptionPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} endCondition={endCondition} repeatCount={repeatCount}
                     onReviewChange={(end, count) => { setEndCondition(end); setRepeatCount(count); }} disabled={loading} />
-                  {!fixedSchedule && <>
-                    <div className="space-y-2">
-                      <Label>选择每日推送时间</Label>
-                      <p className="text-xs text-muted-foreground">
-                        默认仅工作日推送（自动跳过周末与法定节假日），最多 {MAX_PUSH_TIMES_PER_SUBSCRIPTION} 个时间点
-                      </p>
-                      <div className="flex gap-2">
-                        <Input
-                          id={`push-time-${id}`}
-                          aria-label="新增推送时间"
-                          type="time"
-                          value={newTime}
-                          onChange={(e) => setNewTime(e.target.value)}
-                          className="flex-1"
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={addTime}
-                          disabled={atTimeLimit}
-                        >
-                          添加
-                        </Button>
-                      </div>
-                      {atTimeLimit && (
-                        <p className="text-xs text-amber-600">
-                          已达上限 {MAX_PUSH_TIMES_PER_SUBSCRIPTION}/{MAX_PUSH_TIMES_PER_SUBSCRIPTION}
-                        </p>
-                      )}
-                    </div>
-                    {pushTimes.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {pushTimes.map((t) => (
-                          <Badge
-                            key={t}
-                            render={<button type="button" aria-label={`移除 ${t} 推送时间`} />}
-                            className="cursor-pointer bg-primary/10 text-primary hover:bg-primary/20"
-                            onClick={() => removeTime(t)}
-                          >
-                            <Clock className="size-3" />
-                            {t}<X className="size-3" aria-hidden />
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                    {pushTimes.length === 0 && (
-                      <p className="text-xs text-muted-foreground">点击「添加」设定推送时间，支持多个时间点</p>
-                    )}
-                  </>}
+                  {!fixedSchedule && <PushTimeFields times={pushTimes} onChange={setPushTimes} disabled={loading} workdays />}
                   {fixedSchedule && <p className="text-sm text-muted-foreground">{scheduleSummary}</p>}
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>
                     取消
                   </Button>
-                  <Button onClick={handleSubscribe} disabled={loading}>
+                  <Button onClick={handleSubscribe} disabled={loading || (!fixedSchedule && !!pushTimeError(pushTimes))}>
                     {loading ? "订阅中..." : targetType === "GROUP" ? "确认订阅到群" : "确认订阅"}
                   </Button>
                 </DialogFooter>

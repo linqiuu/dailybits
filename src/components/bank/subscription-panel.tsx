@@ -1,11 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Clock, Pause, Play, Trash2, X } from "lucide-react";
+import { CalendarClock, Clock, Pause, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PushTimeFields, pushTimeError } from "./push-time-fields";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -18,7 +17,6 @@ import {
 import { SubscriptionPolicyFields } from "./subscription-policy-fields";
 import {
   formatSubscriptionSchedule,
-  isValidPushTime,
 } from "@/lib/subscriptions/schedule";
 import {
   learningModeLabels,
@@ -27,7 +25,6 @@ import {
 } from "@/lib/subscriptions/policy";
 import {
   DEFAULT_PUSH_TIMES,
-  MAX_PUSH_TIMES_PER_SUBSCRIPTION,
   type LearningSubscriptionMode,
   type LearningSubscriptionStatus,
   type SubscriptionCadence,
@@ -92,7 +89,6 @@ export function SubscriptionPanel({
   const [repeatCount, setRepeatCount] = useState(
     initialSubscription?.repeatCount ?? 0,
   );
-  const [newTime, setNewTime] = useState("09:30");
   const [loading, setLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const fixed = bankSchedule.subscriptionScheduleMode === "FIXED";
@@ -134,8 +130,9 @@ export function SubscriptionPanel({
     setEditOpen(open);
   }
   async function save(editing: boolean) {
-    if (!fixed && !pushTimes.length) {
-      toast.error("请至少保留一个推送时间");
+    const error = !fixed && pushTimeError(pushTimes);
+    if (error) {
+      toast.error(error);
       return;
     }
     setLoading(true);
@@ -227,59 +224,8 @@ export function SubscriptionPanel({
       disabled={loading}
     />
   );
-  const times = (
-    <div className="space-y-2">
-      <Label htmlFor={"time-" + bankId}>推送时间</Label>
-      <div className="flex gap-2">
-        <Input
-          id={"time-" + bankId}
-          type="time"
-          value={newTime}
-          disabled={loading}
-          onChange={(event) => setNewTime(event.target.value)}
-          className="flex-1"
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={
-            loading ||
-            pushTimes.length >= MAX_PUSH_TIMES_PER_SUBSCRIPTION ||
-            !isValidPushTime(newTime)
-          }
-          onClick={() => {
-            setPushTimes([...new Set([...pushTimes, newTime])].sort());
-            setNewTime("");
-          }}
-        >
-          添加
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {pushTimes.map((time) => (
-          <Badge
-            key={time}
-            variant="secondary"
-            render={
-              <button
-                type="button"
-                disabled={loading}
-                aria-label={"移除 " + time + " 推送时间"}
-              />
-            }
-            onClick={() =>
-              setPushTimes(pushTimes.filter((item) => item !== time))
-            }
-          >
-            <Clock className="size-3" />
-            {time}
-            <X className="size-3" />
-          </Badge>
-        ))}
-      </div>
-    </div>
-  );
+  const times = <PushTimeFields times={pushTimes} onChange={setPushTimes} disabled={loading} workdays={kind === "QUESTION"} />;
+  const saveDisabled = loading || (!fixed && !!pushTimeError(pushTimes));
   return (
     <aside className={framed ? "rounded-lg border bg-card p-4" : "space-y-3"}>
       {framed && (
@@ -340,7 +286,7 @@ export function SubscriptionPanel({
                   >
                     编辑设置
                   </DialogTrigger>
-                  <DialogContent>
+                  <DialogContent className="max-h-[90dvh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>编辑订阅设置</DialogTitle>
                     </DialogHeader>
@@ -358,7 +304,7 @@ export function SubscriptionPanel({
                       </Button>
                       <Button
                         onClick={() => void save(true)}
-                        disabled={loading}
+                        disabled={saveDisabled}
                       >
                         保存
                       </Button>
@@ -402,7 +348,7 @@ export function SubscriptionPanel({
             )}
             {policy}
             {!fixed && times}
-            <Button disabled={loading} onClick={() => void save(false)}>
+            <Button disabled={saveDisabled} onClick={() => void save(false)}>
               {loading ? "保存中..." : subscription ? "重新订阅" : "确认订阅"}
             </Button>
           </>
