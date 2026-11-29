@@ -57,11 +57,11 @@ NO_PROXY=localhost,127.0.0.1,[::1],.company.internal,.company.com
 OUTBOUND_HTTP_TIMEOUT_MS=60000
 ```
 
-- 覆盖 GitHub 热榜/API/README、AIHOT、RSS、Hacker News、arXiv、Jina 和 OpenAI/DeepSeek 兼容模型请求；Web 预览与 Scheduler 使用同一套配置。
+- 覆盖 GitHub 热榜/API/README、量子位、AIHOT、arXiv、Jina 和 OpenAI/DeepSeek 兼容模型请求；Web 与 Scheduler 使用同一套配置。内网晨报设置 `AI_NEWS_PROVIDER=qbitai`，可配置北京时间截点 `QBITAI_CUTOFF_TIME=09:30`，只需放行量子位官网，无需访问 AIHOT。
 - `OUTBOUND_PROXY_URL` 优先；未填写时兼容 `http_proxy` / `HTTP_PROXY`、`https_proxy` / `HTTPS_PROXY`，小写优先。全部留空则直连。不使用 `ALL_PROXY`，当前仅支持 HTTP(S) 代理（HTTPS 目标使用 CONNECT）。
 - `NO_PROXY` 支持域名及子域、可选端口和 `*`；不支持 CIDR。回环、常用私网 IP、短服务名、`.internal` / `.local` 和已配置内部服务主机始终直连。模型部署在内网 DNS 下时，将其域名加入 `NO_PROXY`。
 - Directory/Messaging、card-service、答题补拉和旧部门接口使用明确的直连客户端，不会因设置了公网代理而被转发。代理不影响数据库连接或 Auth Hub 网关注入身份。
-- 代理配置非法或不可达会明确失败，不会静默切换直连。原有新闻源兜底、限流和重试规则保留。没有自身超时的外部请求默认 60 秒；模型和 Jina 已有的超时保持不变。
+- 代理配置非法或不可达会明确失败，不会静默切换直连；新闻源失败也不会换源。没有自身超时的外部请求默认 60 秒；模型和 Jina 已有的超时保持不变。
 - 配置仅在服务端使用；带认证的 URL 可由 Secret 注入，例如 `http://user:encoded-password@proxy:3128`，密码中的特殊字符需 URL 编码。不会把代理地址/凭证写进请求失败日志；不要把真实值提交到仓库。修改后需要重新创建 `app` / `scheduler`，不是只刷新网页。
 - 容器内 `127.0.0.1` 是容器自身，不是宿主机。使用内网代理 DNS/IP；代理在宿主机时，可通过额外 Compose override 的 `extra_hosts: ["host.docker.internal:host-gateway"]` 并使用 `http://host.docker.internal:端口`。
 

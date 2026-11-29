@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canAccessBank, getCurrentSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseCachedItems } from "@/lib/digest/delivery";
-import { getAiNewsDigestCacheDate } from "@/lib/digest/sources";
+import { getAiNewsDigestCacheDate, getAiNewsTitle } from "@/lib/digest/sources";
 import { buildMessagingCardRequest } from "@/lib/push/adapter";
 import { withSubscriptionManagement } from "@/lib/push/subscription-management";
 import { dateKey } from "@/lib/time";
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const digestDate = kind === "AI_NEWS" ? getAiNewsDigestCacheDate(new Date(), "Asia/Shanghai") : dateKey(new Date());
     const cache = await prisma.digestCache.findUnique({ where: { digestType_digestDate: { digestType: kind, digestDate } } });
     const items = parseCachedItems(cache?.items, kind);
-    const title = kind === "AI_NEWS" ? "AI 新闻日报" : "GitHub 热榜日报";
+    const title = kind === "AI_NEWS" ? getAiNewsTitle() : "GitHub 热榜日报";
     const card = items ? buildMessagingCardRequest(withSubscriptionManagement({ receiver, title, items, digestType: kind, digestDate }, "USER", session.user.id)) : null;
     return NextResponse.json({ title, digestDate, pages: card?.content ?? [], fetchedAt: cache?.fetchedAt ?? null });
   } catch {

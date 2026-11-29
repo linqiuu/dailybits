@@ -19,7 +19,7 @@ interface Overview {
   daily: Array<{ date: string; answers: number; answerers: number; accuracy: number }>;
   topBanks: BankUsage[];
   topSubscribedBanks: BankUsage[];
-  operations: { schedulerLastTickAt: string | null; schedulerHealthy: boolean; pushConfigured: boolean; qaLastSyncAt: string | null; qaSyncError: string | null; jobs: Record<string, number>; failures: Array<{ id: string; kind: string; status: string; scheduleDate: string; pushTime: string; attempts: number; lastErrorCode: string | null }>; caches: Array<{ digestType: string; fetchedAt: string; available: boolean }> };
+  operations: { schedulerLastTickAt: string | null; schedulerHealthy: boolean; pushConfigured: boolean; qaLastSyncAt: string | null; qaSyncError: string | null; jobs: Record<string, number>; failures: Array<{ id: string; kind: string; status: string; scheduleDate: string; pushTime: string; attempts: number; lastErrorCode: string | null }>; caches: Array<{ digestType: string; fetchedAt: string; emptyEdition: boolean; available: boolean }> };
 }
 const number = (value: number) => new Intl.NumberFormat("zh-CN").format(value);
 const time = (value: string | null) => value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "暂无记录";
@@ -102,7 +102,7 @@ export default function AdminPage() {
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">
         <span>答题同步 {time(ops.qaLastSyncAt)}{ops.qaSyncError ? " · 暂时失败" : ""}</span>
-        {ops.caches.map(cache => <span key={cache.digestType}>{cache.digestType === "AI_NEWS" ? "AI 新闻" : "GitHub 热榜"}更新 {time(cache.fetchedAt)}{cache.available ? "" : " · 内容暂不可用"}</span>)}
+        {ops.caches.map(cache => <span key={cache.digestType}>{cache.digestType === "AI_NEWS" ? "AI 新闻" : "GitHub 热榜"}更新 {time(cache.fetchedAt)}{cache.available ? "" : cache.emptyEdition ? " · 本期无入选文章" : " · 内容暂不可用"}</span>)}
       </div>
       {ops.failures.length > 0 && <table className="w-full text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="pb-2 font-medium">计划时间</th><th className="pb-2 font-medium">内容</th><th className="pb-2 font-medium">状态</th><th className="pb-2 font-medium">尝试</th><th className="pb-2 font-medium">原因</th></tr></thead><tbody>{ops.failures.map(job => <tr key={job.id} className="border-b last:border-0"><td className="py-2">{job.scheduleDate} {job.pushTime}</td><td>{job.kind === "QUESTION" ? "答题" : job.kind === "KNOWLEDGE" ? "知识" : "资讯"}</td><td>{DELIVERY_STATUS_LABELS[job.status]}</td><td>{job.attempts}</td><td>{deliveryErrorLabel(job.lastErrorCode) || "等待处理"}</td></tr>)}</tbody></table>}
     </section>}

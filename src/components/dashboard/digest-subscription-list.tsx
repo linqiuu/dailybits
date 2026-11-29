@@ -68,7 +68,7 @@ const ALL_DIGEST_OPTIONS: DigestOption[] = [
   {
     type: "AI_NEWS",
     title: "AI 新闻日报",
-    description: "AIHOT 每日精选，覆盖模型、研究与产品动态。",
+    description: "模型发布、研究进展与 AI 产品动态。",
     defaultTime: "09:20",
     icon: Newspaper,
   },

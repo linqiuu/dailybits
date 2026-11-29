@@ -3,7 +3,8 @@ import { Prisma, type DeliveryJob, type PrismaClient } from "../../generated/pri
 import { canSubscribeContent } from "../content/access";
 import { getDigestFetchFailureCooldownMs, getDigestItemsForDate } from "../digest/delivery";
 import { isDeliverableDigestType } from "../digest/options";
-import { getAiNewsDigestCacheDate } from "../digest/sources";
+import { getAiNewsDigestCacheDate, getAiNewsProvider, getAiNewsTitle } from "../digest/sources";
+import { qbitaiWindow } from "../digest/qbitai";
 import { runnableSubscriptionWhere, selectLearningQuestion, selectLearningKnowledge, settleQuestionSubscription, settleKnowledgeSubscription } from "../subscriptions/lifecycle";
 import { isoWeekdayInTimeZone, isValidPushTime } from "../subscriptions/schedule";
 import { isWorkingDay } from "../subscriptions/workdays";
@@ -35,12 +36,14 @@ export async function enqueueDueJobs(prisma: PrismaClient, now: Date, timezone: 
     prisma.digestSubscription.findMany({ where: { isActive: true } }),
   ]);
   const rows: Prisma.DeliveryJobCreateManyInput[] = [];
-  function add(kind: "QUESTION" | "KNOWLEDGE" | "DIGEST", sub: { id: string; targetType: "USER" | "GROUP"; targetId: string; createdAt: Date; startedAt?: Date; generation?: number }, times: string[], weekdays?: number[]) {
+  function add(kind: "QUESTION" | "KNOWLEDGE" | "DIGEST", sub: { id: string; targetType: "USER" | "GROUP"; targetId: string; createdAt: Date; startedAt?: Date; generation?: number; digestType?: string }, times: string[], weekdays?: number[]) {
     for (const day of days) for (const pushTime of new Set(times.filter(isValidPushTime))) {
       const scheduledAt = atZonedTime(day, pushTime, timezone);
       if (weekdays && !weekdays.includes(isoWeekdayInTimeZone(scheduledAt, timezone))) continue;
       if (scheduledAt < earliest || scheduledAt > now || scheduledAt < (sub.startedAt ?? sub.createdAt) || !isWorkingDay(scheduledAt, timezone)) continue;
-      rows.push({ id: randomUUID(), dedupeKey: jobDedupeKey(kind, sub.id, day, pushTime), kind, subscriptionId: sub.id, subscriptionGeneration: sub.generation ?? 0, targetType: sub.targetType, targetId: sub.targetId, scheduleDate: day, pushTime, scheduledAt, expiresAt: new Date(scheduledAt.getTime() + DELIVERY_WINDOW_MS()), nextAttemptAt: now });
+      const readyAt = sub.digestType === "AI_NEWS" && getAiNewsProvider() === "qbitai"
+        ? Math.max(+scheduledAt, +qbitaiWindow(getAiNewsDigestCacheDate(scheduledAt, "Asia/Shanghai")).end) : +scheduledAt;
+      rows.push({ id: randomUUID(), dedupeKey: jobDedupeKey(kind, sub.id, day, pushTime), kind, subscriptionId: sub.id, subscriptionGeneration: sub.generation ?? 0, targetType: sub.targetType, targetId: sub.targetId, scheduleDate: day, pushTime, scheduledAt, expiresAt: new Date(readyAt + DELIVERY_WINDOW_MS()), nextAttemptAt: new Date(Math.max(+now, readyAt)) });
     }
   }
   for (const sub of questions) {
@@ -113,9 +116,9 @@ async function preparePayload(prisma: PrismaClient, job: DeliveryJob, timezone: 
   if (!sub?.isActive || !isDeliverableDigestType(sub.digestType)) return null;
   if (await prisma.digestPushLog.findUnique({ where: { targetType_targetId_digestType_digestDate_pushTime: { targetType: job.targetType, targetId: job.targetId, digestType: sub.digestType, digestDate: job.scheduleDate, pushTime: job.pushTime } } })) return null;
   const contentDate = sub.digestType === "AI_NEWS" ? getAiNewsDigestCacheDate(job.scheduledAt, timezone) : job.scheduleDate;
-  const items = await getDigestItemsForDate(prisma, sub.digestType, contentDate);
+  const items = await getDigestItemsForDate(prisma, sub.digestType, contentDate, { signalEmptyEdition: true });
   if (!items.length) throw new Error("CONTENT_TEMPORARILY_UNAVAILABLE");
-  return { payload: withSubscriptionManagement({ receiver, title: sub.digestType === "AI_NEWS" ? "AI 新闻日报" : "GitHub 热榜日报", items, digestType: sub.digestType, digestDate: contentDate, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId) };
+  return { payload: withSubscriptionManagement({ receiver, title: sub.digestType === "AI_NEWS" ? getAiNewsTitle() : "GitHub 热榜日报", items, digestType: sub.digestType, digestDate: contentDate, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId) };
 }
 
 async function stillActive(prisma: PrismaClient, job: DeliveryJob, stored: StoredPayload): Promise<boolean> {
@@ -176,6 +179,10 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
       await finishAccepted(prisma, job, stored, result);
     } else await reschedule(prisma, job, result);
   } catch (error) {
+    if (error instanceof Error && error.message === "EMPTY_NEWS_EDITION") {
+      await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { status: "CANCELLED", lastErrorCode: error.message, lockToken: null, lockedAt: null } });
+      return;
+    }
     const code = error instanceof Error && ["RECIPIENT_UNAVAILABLE", "CONTENT_TEMPORARILY_UNAVAILABLE"].includes(error.message) ? error.message : "DELIVERY_PROCESSING_FAILED";
     // If acceptance was already saved, retry only the local bookkeeping.
     const saved = await prisma.deliveryJob.findUnique({ where: { id: job.id }, select: { receipt: true } });

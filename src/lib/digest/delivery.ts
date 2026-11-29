@@ -3,7 +3,8 @@ import type { DigestPushPayload, DigestType, TargetType } from "../../types";
 import { pushToTarget } from "../push/adapter";
 import { withSubscriptionManagement } from "../push/subscription-management";
 import { isDeliverableDigestType } from "./options";
-import { fetchDigestItems, getAihotDigestMode, getAiNewsDigestCacheDate, getDigestItemLimit } from "./sources";
+import { fetchDigestItems, getAihotDigestMode, getAiNewsProvider, getAiNewsTitle, getAiNewsDigestCacheDate, getDigestItemLimit } from "./sources";
+import { qbitaiCutoff, qbitaiWindow } from "./qbitai";
 
 export function getDigestDate(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -50,7 +51,7 @@ export function buildDigestPushLogKey(input: {
 
 function getDigestTitle(type: DigestType): string {
   if (type === "GITHUB_TRENDING") return "GitHub Trending Daily";
-  if (type === "AI_NEWS") return "AI News Daily";
+  if (type === "AI_NEWS") return getAiNewsTitle();
   if (type === "ARXIV_AI_PAPERS") return "arXiv AI Papers Daily";
   return "Daily Digest";
 }
@@ -119,7 +120,15 @@ export function isActiveDigestFetchFailureCache(
 }
 
 function aiNewsCacheKind(): string {
-  return `aihot-only-v1:${getAihotDigestMode()}`;
+  const provider = getAiNewsProvider();
+  if (provider === "qbitai") return "qbitai-24h-v1:" + qbitaiCutoff();
+  return provider === "aihot" ? `aihot-only-v1:${getAihotDigestMode()}` : "unsupported";
+}
+
+export function isEmptyNewsEdition(value: unknown): boolean {
+  return getAiNewsProvider() === "qbitai" && !!value && typeof value === "object" &&
+    "kind" in value && value.kind === aiNewsCacheKind() && "pages" in value &&
+    Array.isArray(value.pages) && value.pages.length === 0;
 }
 
 export function parseCachedItems(items: unknown, digestType: DigestType): string[] | null {
@@ -148,7 +157,14 @@ export async function getDigestItemsForDate(
   prisma: PrismaClient,
   digestType: DigestType,
   digestDate: string,
+  options: { signalEmptyEdition?: boolean } = {},
 ): Promise<string[]> {
+  function emptyEdition(): string[] {
+    if (options.signalEmptyEdition) throw new Error("EMPTY_NEWS_EDITION");
+    return [];
+  }
+  if (digestType === "AI_NEWS" && getAiNewsProvider() === "qbitai" &&
+      +qbitaiWindow(digestDate).end > Date.now()) return [];
   const cached = await prisma.digestCache.findUnique({
     where: {
       digestType_digestDate: {
@@ -159,7 +175,11 @@ export async function getDigestItemsForDate(
   });
   const cachedItems = parseCachedItems(cached?.items, digestType);
   if (cachedItems) return cachedItems;
-  if (isActiveDigestFetchFailureCache(cached?.items)) {
+  if (digestType === "AI_NEWS" && isEmptyNewsEdition(cached?.items)) return emptyEdition();
+  const cache = cached?.items;
+  const sameSource = digestType !== "AI_NEWS" || (cache && typeof cache === "object" &&
+    "sourceKind" in cache && cache.sourceKind === aiNewsCacheKind());
+  if (sameSource && isActiveDigestFetchFailureCache(cache)) {
     const failure = parseDigestFetchFailureCache(cached?.items);
     console.warn(
       `[Digest] Skip ${digestType} fetch until ${failure?.retryAfter}: ${failure?.message}`,
@@ -191,11 +211,11 @@ export async function getDigestItemsForDate(
         items: stored,
       },
     });
-    return items;
+    if (items.length || digestType !== "AI_NEWS" || getAiNewsProvider() !== "qbitai") return items;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const failureCache = JSON.parse(
-      JSON.stringify(buildDigestFetchFailureCache(message)),
+      JSON.stringify({ ...buildDigestFetchFailureCache(message), ...(digestType === "AI_NEWS" && { sourceKind: aiNewsCacheKind() }) }),
     ) as Prisma.InputJsonValue;
     await prisma.digestCache.upsert({
       where: {
@@ -217,6 +237,7 @@ export async function getDigestItemsForDate(
     console.warn(`[Digest] Cached ${digestType} fetch failure for ${digestDate}: ${message}`);
     return [];
   }
+  return emptyEdition();
 }
 
 export async function runDueDigestSubscriptions(
