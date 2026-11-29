@@ -279,38 +279,36 @@ test("AIHOT selected mode uses the v1 items endpoint", async () => {
   }
 });
 
-test("AIHOT daily cache date waits until the daily report is ready", () => {
-  const originalProvider = process.env.AI_NEWS_PROVIDER;
-  const originalMode = process.env.AIHOT_DIGEST_MODE;
-  const originalReadyTime = process.env.AIHOT_DAILY_READY_TIME;
-  process.env.AI_NEWS_PROVIDER = "aihot";
-  process.env.AIHOT_DIGEST_MODE = "daily";
-  process.env.AIHOT_DAILY_READY_TIME = "08:10";
+test("early Shanghai pushes request today's issue, even before publication", () => {
+  assert.equal(getAiNewsDigestCacheDate(new Date("2026-05-07T16:01:00Z"), "Asia/Shanghai"), "2026-05-08");
+});
 
+test("unavailable, empty, malformed and wrong-date reports never trigger a substitute request", async (t) => {
+  const requested: string[] = [];
+  const url = "https://aihot.test/api/v1/dailies/2026-05-12";
+  const responses = [
+    new Response("", { status: 404 }),
+    Response.json({ report: { date: "2026-05-12", sections: [] } }),
+    Response.json({ report: { date: "2026-05-12", sections: [{ items: [{}] }] } }),
+    Response.json({ report: { date: "2026-05-11", sections: [] } }),
+  ];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    requested.push(input instanceof Request ? input.url : String(input));
+    return responses.shift() ?? new Response("", { status: 404 });
+  });
+  const env = { ...process.env };
   try {
-    assert.equal(
-      getAiNewsDigestCacheDate(new Date("2026-05-08T00:09:00.000Z"), "Asia/Shanghai"),
-      "2026-05-07",
-    );
-    assert.equal(
-      getAiNewsDigestCacheDate(new Date("2026-05-08T00:10:00.000Z"), "Asia/Shanghai"),
-      "2026-05-08",
-    );
+    process.env.AIHOT_API_BASE_URL = "https://aihot.test";
+    process.env.AI_NEWS_PROVIDER = "aihot";
+    process.env.AIHOT_DIGEST_MODE = "daily";
+    for (let index = 0; index < 4; index++) {
+      await assert.rejects(fetchAiNewsDigest(12, { digestDate: "2026-05-12" }));
+      assert.deepEqual(requested, Array(index + 1).fill(url));
+    }
   } finally {
-    if (originalProvider === undefined) {
-      delete process.env.AI_NEWS_PROVIDER;
-    } else {
-      process.env.AI_NEWS_PROVIDER = originalProvider;
-    }
-    if (originalMode === undefined) {
-      delete process.env.AIHOT_DIGEST_MODE;
-    } else {
-      process.env.AIHOT_DIGEST_MODE = originalMode;
-    }
-    if (originalReadyTime === undefined) {
-      delete process.env.AIHOT_DAILY_READY_TIME;
-    } else {
-      process.env.AIHOT_DAILY_READY_TIME = originalReadyTime;
+    for (const key of ["AIHOT_API_BASE_URL", "AI_NEWS_PROVIDER", "AIHOT_DIGEST_MODE"]) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
     }
   }
 });

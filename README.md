@@ -259,11 +259,11 @@ cp .env.example .env
 
 ### AI 新闻源
 
-默认 `AI_NEWS_PROVIDER=aihot`、`AIHOT_DIGEST_MODE=daily`，每天固定推送时会读取 AIHOT v1 日报接口 `/api/v1/dailies/{YYYY-MM-DD}`；如果当天日报还没到 `AIHOT_DAILY_READY_TIME`，会自动使用上一期日报日期，避免推送空内容。
+默认 `AI_NEWS_PROVIDER=aihot`、`AIHOT_DIGEST_MODE=daily`，每天固定推送时会读取 AIHOT v1 日报接口 `/api/v1/dailies/{YYYY-MM-DD}`，仅接受与推送日期一致的日报。
 
 AIHOT 的旧 `/api/public/*` 外部接口已发布停服计划，本项目只使用 `/api/v1/*`。`AIHOT_DIGEST_MODE=selected` 可切换为 `/api/v1/items?mode=selected`，默认窗口为 `AIHOT_ITEMS_WINDOW=24h`、时间口径为 `AIHOT_ITEMS_BY=timeline`。
 
-AIHOT 获取失败时会先走 `AI_NEWS_RSS_FEEDS` 的兜底源，默认优先使用 AIHOT 精选 RSS，再尝试 OpenAI、MIT 和 Hacker News。定时任务只会记录日志或跳过本轮，不会把接口错误当作新闻内容推给用户。
+AI 新闻仅使用 AIHOT。接口失败、日报日期不符或没有可用条目时，不推送新闻卡片，不切换到 RSS、Hacker News 或往期日报。失败仅在服务端记录，默认冷却 180 分钟；只有新的任务或重试再次触发时才会重新获取。
 
 ### 2. 构建并启动
 

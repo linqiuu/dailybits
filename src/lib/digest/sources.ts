@@ -32,16 +32,6 @@ interface GithubSearchRepo {
   topics?: string[];
 }
 
-interface HnHit {
-  title?: string;
-  story_title?: string;
-  url?: string;
-  story_url?: string;
-  points?: number;
-  author?: string;
-  created_at?: string;
-}
-
 interface ArxivPaper {
   title: string;
   url: string;
@@ -95,14 +85,8 @@ interface AihotSelectedResponse {
   items?: AihotSelectedItem[];
 }
 
-const DEFAULT_AI_NEWS_FEEDS = [
-  "https://aihot.virxact.com/feed.xml",
-  "https://openai.com/news/rss.xml",
-  "https://news.mit.edu/rss/topic/artificial-intelligence2",
-];
 const DEFAULT_ARXIV_AI_CATEGORIES = ["cs.AI", "cs.LG", "cs.CL", "cs.CV", "stat.ML"];
 const DEFAULT_AIHOT_API_BASE_URL = "https://aihot.virxact.com";
-const DEFAULT_AIHOT_DAILY_READY_TIME = "08:10";
 const DEFAULT_AIHOT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36";
 const DEFAULT_README_SUMMARY_MAX_CHARS = 5000;
@@ -344,31 +328,11 @@ function getDateInTimezone(date: Date, timezone: string): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function getMinutesInTimezone(date: Date, timezone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return Number(values.hour) * 60 + Number(values.minute);
-}
-
-function parseTimeToMinutes(value: string): number | null {
-  const match = value.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
 function isAihotAiNewsEnabled(): boolean {
   return (process.env.AI_NEWS_PROVIDER ?? "aihot").toLowerCase() === "aihot";
 }
 
-function getAihotDigestMode(): "daily" | "selected" {
+export function getAihotDigestMode(): "daily" | "selected" {
   return (process.env.AIHOT_DIGEST_MODE ?? "daily").toLowerCase() === "selected"
     ? "selected"
     : "daily";
@@ -387,15 +351,7 @@ function getAihotItemsBy(): "timeline" | "published" {
 }
 
 export function getAiNewsDigestCacheDate(date: Date, timezone: string): string {
-  const today = getDateInTimezone(date, timezone);
-  if (!isAihotAiNewsEnabled() || getAihotDigestMode() !== "daily") return today;
-
-  const readyAt = parseTimeToMinutes(process.env.AIHOT_DAILY_READY_TIME ?? DEFAULT_AIHOT_DAILY_READY_TIME);
-  if (readyAt === null) return today;
-
-  return getMinutesInTimezone(date, timezone) >= readyAt
-    ? today
-    : getDateInTimezone(new Date(date.getTime() - 24 * 60 * 60 * 1000), timezone);
+  return getDateInTimezone(date, timezone);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -692,37 +648,12 @@ async function fetchGithubSearchFallback(limit: number): Promise<GithubRepo[]> {
   return summarizedRepos;
 }
 
-function parseRssItems(xml: string, source: string): DigestItem[] {
-  const blocks = xml.match(/<(item|entry)\b[\s\S]*?<\/\1>/g) ?? [];
-  return blocks.map((block) => {
-    const title = stripTags(firstMatch(block, /<title[^>]*>([\s\S]*?)<\/title>/) ?? "Untitled");
-    const description = stripTags(
-      firstMatch(block, /<description[^>]*>([\s\S]*?)<\/description>/) ??
-        firstMatch(block, /<summary[^>]*>([\s\S]*?)<\/summary>/) ??
-        firstMatch(block, /<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/) ??
-        ""
-    );
-    const link =
-      stripTags(firstMatch(block, /<link[^>]*>([\s\S]*?)<\/link>/) ?? "") ||
-      decodeHtml(firstMatch(block, /<link[^>]+href="([^"]+)"/) ?? "");
-    const pubDate = stripTags(
-      firstMatch(block, /<pubDate[^>]*>([\s\S]*?)<\/pubDate>/) ??
-        firstMatch(block, /<published[^>]*>([\s\S]*?)<\/published>/) ??
-        firstMatch(block, /<updated[^>]*>([\s\S]*?)<\/updated>/) ??
-        ""
-    );
-    return {
-      title,
-      url: link || undefined,
-      source,
-      summary: description || "No summary provided.",
-      meta: pubDate ? `published: ${pubDate}` : undefined,
-    };
-  });
-}
-
 function getAihotItemUrl(links?: AihotLinks): string | undefined {
   return links?.original ?? links?.aihot ?? undefined;
+}
+
+function isUsableAihotItem(item: AihotDailyItem): boolean {
+  return Boolean(item?.title?.trim() && /^https?:\/\//i.test(getAihotItemUrl(item.links) ?? ""));
 }
 
 function getAihotSourceName(source?: AihotSource): string {
@@ -733,7 +664,7 @@ function pickAihotDailyItems(report: AihotDailyReport | undefined, limit: number
   const sections = (report?.sections ?? [])
     .map((section) => ({
       label: section.label ?? "AI HOT",
-      items: section.items ?? [],
+      items: (section.items ?? []).filter(isUsableAihotItem),
     }))
     .filter((section) => section.items.length > 0);
   const picked: DigestItem[] = [];
@@ -763,10 +694,10 @@ function pickAihotDailyItems(report: AihotDailyReport | undefined, limit: number
 
 async function fetchAihotDailyItems(limit: number, digestDate?: string): Promise<DigestItem[]> {
   const baseUrl = getAihotApiBaseUrl();
-  const path = digestDate
-    ? `/api/v1/dailies/${encodeURIComponent(digestDate)}`
-    : "/api/v1/dailies/latest";
+  const date = digestDate ?? getDateInTimezone(new Date(), "Asia/Shanghai");
+  const path = `/api/v1/dailies/${encodeURIComponent(date)}`;
   const daily = await fetchJson<AihotDailyResponse>(`${baseUrl}${path}`, getAihotHeaders());
+  if (daily.report?.date !== date) throw new Error(`AIHOT report date does not match ${date}`);
   return pickAihotDailyItems(daily.report, limit);
 }
 
@@ -780,6 +711,7 @@ async function fetchAihotSelectedItems(limit: number): Promise<DigestItem[]> {
 
   const response = await fetchJson<AihotSelectedResponse>(url.toString(), getAihotHeaders());
   return (response.items ?? [])
+    .filter(isUsableAihotItem)
     .slice(0, limit)
     .map((item) => ({
       title: item.title ?? "Untitled",
@@ -795,52 +727,6 @@ async function fetchAihotItems(limit: number, digestDate?: string): Promise<Dige
     return fetchAihotSelectedItems(limit);
   }
   return fetchAihotDailyItems(limit, digestDate);
-}
-
-function hostnameFromUrl(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
-async function fetchAiNewsFromRss(limit: number): Promise<DigestItem[]> {
-  const feeds = (process.env.AI_NEWS_RSS_FEEDS ?? DEFAULT_AI_NEWS_FEEDS.join(","))
-    .split(",")
-    .map((feed) => feed.trim())
-    .filter(Boolean);
-
-  const results = await Promise.allSettled(
-    feeds.map(async (feed) => parseRssItems(await fetchText(feed), hostnameFromUrl(feed)))
-  );
-  return results
-    .flatMap((result) => (result.status === "fulfilled" ? result.value : []))
-    .slice(0, limit);
-}
-
-async function fetchAiNewsFromHackerNews(limit: number): Promise<DigestItem[]> {
-  const since = Math.floor(Date.now() / 1000) - 36 * 60 * 60;
-  const url = new URL("https://hn.algolia.com/api/v1/search_by_date");
-  url.searchParams.set("query", process.env.AI_NEWS_HN_QUERY ?? "artificial intelligence");
-  url.searchParams.set("tags", "story");
-  url.searchParams.set("numericFilters", `created_at_i>${since},points>20`);
-  url.searchParams.set("hitsPerPage", String(limit));
-
-  const response = await externalFetch(url, {
-    headers: { "User-Agent": "learn-digest/1.0" },
-  });
-  if (!response.ok) return [];
-  const data = (await response.json()) as { hits?: HnHit[] };
-  return (data.hits ?? []).map((hit) => ({
-    title: hit.title ?? hit.story_title ?? "Untitled",
-    url: hit.url ?? hit.story_url,
-    source: "Hacker News",
-    summary: "High-signal Hacker News discussion related to artificial intelligence.",
-    meta: [`points: ${hit.points ?? 0}`, hit.author ? `author: ${hit.author}` : null]
-      .filter(Boolean)
-      .join(" | "),
-  }));
 }
 
 async function translateAiNewsItems(items: DigestItem[]): Promise<DigestItem[]> {
@@ -867,32 +753,9 @@ export async function fetchAiNewsDigest(
   options: { digestDate?: string } = {},
 ): Promise<string[]> {
   const itemLimit = clampDigestItemLimit(limit);
-  if (isAihotAiNewsEnabled()) {
-    try {
-      const items = await fetchAihotItems(itemLimit, options.digestDate);
-      if (items.length > 0) {
-        const translatedItems = await translateAiNewsItems(items);
-        return formatAiNewsOverviewPages(translatedItems);
-      }
-    } catch (error) {
-      console.warn("[Digest] AIHOT fetch failed, falling back to RSS/HN", error);
-    }
-  }
-
-  const [rssItems, hnItems] = await Promise.all([
-    fetchAiNewsFromRss(Math.ceil(itemLimit * 0.7)),
-    fetchAiNewsFromHackerNews(Math.floor(itemLimit * 0.3)),
-  ]);
-
-  const seen = new Set<string>();
-  const items = [...rssItems, ...hnItems]
-    .filter((item) => {
-      const key = `${item.title}|${item.url ?? ""}`.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, itemLimit);
+  if (!isAihotAiNewsEnabled()) throw new Error("AI news requires the AIHOT provider");
+  const items = await fetchAihotItems(itemLimit, options.digestDate);
+  if (!items.length) throw new Error("AIHOT returned no usable news");
   const translatedItems = await translateAiNewsItems(items);
   return formatAiNewsOverviewPages(translatedItems);
 }

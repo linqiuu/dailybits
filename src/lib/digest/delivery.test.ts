@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildDigestFetchFailureCache,
   buildDigestPushLogKey,
+  parseCachedItems,
   getDigestFetchFailureCooldownMs,
   getDigestItemsForDate,
   isActiveDigestFetchFailureCache,
@@ -74,9 +75,11 @@ test("digest cache accepts list-formatted markdown pages", async () => {
       "这是一条列表格式的摘要。",
     ].join("\n"),
   ];
+  assert.equal(parseCachedItems(cachedItems, "AI_NEWS"), null);
+  assert.deepEqual(parseCachedItems(cachedItems, "GITHUB_TRENDING"), cachedItems);
   const prisma = {
     digestCache: {
-      findUnique: async () => ({ items: cachedItems }),
+      findUnique: async () => ({ items: { kind: "aihot-only-v1:daily", pages: cachedItems } }),
       upsert: async () => {
         throw new Error("cached list pages should not refetch");
       },

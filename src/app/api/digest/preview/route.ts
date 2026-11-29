@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     if (kind !== "AI_NEWS" && kind !== "GITHUB_TRENDING") return NextResponse.json({ error: "Invalid preview type" }, { status: 400 });
     const digestDate = kind === "AI_NEWS" ? getAiNewsDigestCacheDate(new Date(), "Asia/Shanghai") : dateKey(new Date());
     const cache = await prisma.digestCache.findUnique({ where: { digestType_digestDate: { digestType: kind, digestDate } } });
-    const items = parseCachedItems(cache?.items);
+    const items = parseCachedItems(cache?.items, kind);
     const title = kind === "AI_NEWS" ? "AI 新闻日报" : "GitHub 热榜日报";
     const card = items ? buildMessagingCardRequest(withSubscriptionManagement({ receiver, title, items, digestType: kind, digestDate }, "USER", session.user.id)) : null;
     return NextResponse.json({ title, digestDate, pages: card?.content ?? [], fetchedAt: cache?.fetchedAt ?? null });

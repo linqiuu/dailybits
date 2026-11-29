@@ -1,3 +1,4 @@
+import { parseCachedItems } from "@/lib/digest/delivery";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminSession, getCurrentSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
       topSubscribedBanks: [...ranked].sort((a, b) => b.subscriberCount - a.subscriberCount || b.answers - a.answers).slice(0, 10),
       operations: { schedulerLastTickAt: scheduler?.lastTickAt ?? null, schedulerHealthy: !!scheduler && now >= scheduler.lastTickAt && now.getTime() - scheduler.lastTickAt.getTime() < 180000, pushConfigured: !validatePushConfiguration().length,
         qaLastSyncAt: qa?.lastTickAt ?? null, qaSyncError: qa?.lastErrorCode ?? null, jobs: Object.fromEntries(jobCounts.map(row => [row.status, row._count._all])), failures,
-        caches: caches.map(cache => ({ digestType: cache.digestType, digestDate: cache.digestDate, fetchedAt: cache.fetchedAt, available: Array.isArray(cache.items) && cache.items.length > 0 })) },
+        caches: caches.map(cache => ({ digestType: cache.digestType, digestDate: cache.digestDate, fetchedAt: cache.fetchedAt, available: Boolean(parseCachedItems(cache.items, cache.digestType)) })) },
     });
   } catch {
     console.error("[Admin] Failed to fetch overview");

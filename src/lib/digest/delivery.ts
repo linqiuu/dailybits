@@ -3,7 +3,7 @@ import type { DigestPushPayload, DigestType, TargetType } from "../../types";
 import { pushToTarget } from "../push/adapter";
 import { withSubscriptionManagement } from "../push/subscription-management";
 import { isDeliverableDigestType } from "./options";
-import { fetchDigestItems, getAiNewsDigestCacheDate, getDigestItemLimit } from "./sources";
+import { fetchDigestItems, getAihotDigestMode, getAiNewsDigestCacheDate, getDigestItemLimit } from "./sources";
 
 export function getDigestDate(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -118,7 +118,16 @@ export function isActiveDigestFetchFailureCache(
   return Number.isFinite(retryAfterMs) && retryAfterMs > now.getTime();
 }
 
-export function parseCachedItems(items: unknown): string[] | null {
+function aiNewsCacheKind(): string {
+  return `aihot-only-v1:${getAihotDigestMode()}`;
+}
+
+export function parseCachedItems(items: unknown, digestType: DigestType): string[] | null {
+  if (digestType === "AI_NEWS") {
+    if (!items || typeof items !== "object" || !("kind" in items) ||
+        items.kind !== aiNewsCacheKind() || !("pages" in items)) return null;
+    items = items.pages;
+  }
   if (!Array.isArray(items)) return null;
   const normalized = items.filter((item): item is string => typeof item === "string");
   if (normalized.length !== items.length) return null;
@@ -148,7 +157,7 @@ export async function getDigestItemsForDate(
       },
     },
   });
-  const cachedItems = parseCachedItems(cached?.items);
+  const cachedItems = parseCachedItems(cached?.items, digestType);
   if (cachedItems) return cachedItems;
   if (isActiveDigestFetchFailureCache(cached?.items)) {
     const failure = parseDigestFetchFailureCache(cached?.items);
@@ -164,6 +173,7 @@ export async function getDigestItemsForDate(
       getDigestItemLimit(),
       { digestDate },
     );
+    const stored = digestType === "AI_NEWS" ? { kind: aiNewsCacheKind(), pages: items } : items;
     await prisma.digestCache.upsert({
       where: {
         digestType_digestDate: {
@@ -172,13 +182,13 @@ export async function getDigestItemsForDate(
         },
       },
       update: {
-        items,
+        items: stored,
         fetchedAt: new Date(),
       },
       create: {
         digestType,
         digestDate,
-        items,
+        items: stored,
       },
     });
     return items;
