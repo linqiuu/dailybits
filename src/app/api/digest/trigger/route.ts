@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isAdminSession } from "@/lib/auth";
-import { getAiNewsDigestCacheDate, getAiNewsTitle } from "@/lib/digest/sources";
+import { getAiNewsDigestCacheDate } from "@/lib/digest/sources";
 import {
   SUBSCRIBABLE_DIGEST_TYPES,
   isSubscribableDigestType,
 } from "@/lib/digest/options";
 import {
   getDigestDate,
+  getDigestTitle,
   getDigestItemsForDate,
   pushDigestToTarget,
   resolveDigestReceiver,
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
     );
     const success = await pushDigestToTarget(withSubscriptionManagement({
       receiver,
-      title: digestType === "AI_NEWS" ? getAiNewsTitle() : "GitHub Trending Daily",
+      title: getDigestTitle(digestType),
       items,
       digestType,
       digestDate,

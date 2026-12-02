@@ -334,7 +334,7 @@ export function getAiNewsProvider(): string {
 }
 
 export function getAiNewsTitle(): string {
-  return getAiNewsProvider() === "qbitai" ? "量子位科技简报" : "AI 新闻日报";
+  return "AI新闻";
 }
 
 export function getAihotDigestMode(): "daily" | "selected" {

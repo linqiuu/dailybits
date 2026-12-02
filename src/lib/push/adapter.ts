@@ -29,6 +29,7 @@ type CardServiceQaRequest = {
 
 type MessagingCardRequest = {
   recipient: string;
+  title: string;
   content: MessagingCardContent;
 };
 
@@ -190,33 +191,11 @@ function normalizeMessagingPages(pages: string[]): string[] {
   return normalized;
 }
 
-function formatMessagingPage(input: {
-  title: string;
-  body: string;
-  footer?: string;
-}): string {
-  return [
-    `## ${input.title}`,
-    "",
-    input.body.trim(),
-    input.footer ? "" : undefined,
-    input.footer,
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join("\n");
-}
-
 function buildDigestMessagingContent(payload: DigestPushPayload): string[] {
   const pages = normalizeMessagingPages(payload.items);
   const total = pages.length;
   return normalizeMessagingPages(
-    pages.map((page, index) =>
-      formatMessagingPage({
-        title: formatPushTitle(payload),
-        body: page,
-        footer: `${payload.digestDate} · ${index + 1}/${total}`,
-      }),
-    ),
+    pages.map((page, index) => `${page}\n\n${payload.digestDate} · ${index + 1}/${total}`),
   );
 }
 
@@ -230,19 +209,7 @@ function buildQuestionMessagingContent(payload: PushPayload): string {
     .join("\n");
 
   return truncateMarkdown(
-    formatMessagingPage({
-      title: formatPushTitle(payload),
-      body: [
-        payload.question,
-        "",
-        options,
-        "",
-        `答案：${payload.correctAnswer}`,
-        payload.explanation ? `解析：${payload.explanation}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    }),
+    [payload.question, options, `答案：${payload.correctAnswer}`, payload.explanation ? `解析：${payload.explanation}` : ""].filter(Boolean).join("\n"),
     MAX_MESSAGING_PAGE_CHARS,
   );
 }
@@ -251,22 +218,18 @@ export function buildMessagingCardRequest(payload: AnyPushPayload): MessagingCar
   if (isDigestPayload(payload)) {
     const content = buildDigestMessagingContent(payload);
     if (content.length === 0) return null;
-    return { recipient: payload.receiver, content };
+    return { recipient: payload.receiver, title: formatPushTitle(payload), content };
   }
 
   if (isKnowledgePayload(payload)) {
-    const page = normalizeMessagingPages([
-      formatMessagingPage({
-        title: formatPushTitle(payload),
-        body: payload.items.join("\n\n"),
-      }),
-    ])[0];
-    return page ? { recipient: payload.receiver, content: page } : null;
+    const page = normalizeMessagingPages([payload.items.join("\n\n")])[0];
+    return page ? { recipient: payload.receiver, title: formatPushTitle(payload), content: page } : null;
   }
 
   if (isQuestionPayload(payload)) {
     return {
       recipient: payload.receiver,
+      title: formatPushTitle(payload),
       content: buildQuestionMessagingContent(payload),
     };
   }

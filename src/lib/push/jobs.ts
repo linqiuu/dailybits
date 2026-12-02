@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type DeliveryJob, type PrismaClient } from "../../generated/prisma/client";
 import { canSubscribeContent } from "../content/access";
-import { getDigestFetchFailureCooldownMs, getDigestItemsForDate } from "../digest/delivery";
+import { getDigestFetchFailureCooldownMs, getDigestItemsForDate, getDigestTitle } from "../digest/delivery";
 import { isDeliverableDigestType } from "../digest/options";
-import { getAiNewsDigestCacheDate, getAiNewsProvider, getAiNewsTitle } from "../digest/sources";
+import { getAiNewsDigestCacheDate, getAiNewsProvider } from "../digest/sources";
 import { qbitaiWindow } from "../digest/qbitai";
 import { runnableSubscriptionWhere, selectLearningQuestion, selectLearningKnowledge, settleQuestionSubscription, settleKnowledgeSubscription } from "../subscriptions/lifecycle";
 import { isoWeekdayInTimeZone, isValidPushTime } from "../subscriptions/schedule";
@@ -118,7 +118,7 @@ async function preparePayload(prisma: PrismaClient, job: DeliveryJob, timezone: 
   const contentDate = sub.digestType === "AI_NEWS" ? getAiNewsDigestCacheDate(job.scheduledAt, timezone) : job.scheduleDate;
   const items = await getDigestItemsForDate(prisma, sub.digestType, contentDate, { signalEmptyEdition: true });
   if (!items.length) throw new Error("CONTENT_TEMPORARILY_UNAVAILABLE");
-  return { payload: withSubscriptionManagement({ receiver, title: sub.digestType === "AI_NEWS" ? getAiNewsTitle() : "GitHub 热榜日报", items, digestType: sub.digestType, digestDate: contentDate, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId) };
+  return { payload: withSubscriptionManagement({ receiver, title: getDigestTitle(sub.digestType), items, digestType: sub.digestType, digestDate: contentDate, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId) };
 }
 
 async function stillActive(prisma: PrismaClient, job: DeliveryJob, stored: StoredPayload): Promise<boolean> {

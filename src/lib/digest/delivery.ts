@@ -49,8 +49,8 @@ export function buildDigestPushLogKey(input: {
   };
 }
 
-function getDigestTitle(type: DigestType): string {
-  if (type === "GITHUB_TRENDING") return "GitHub Trending Daily";
+export function getDigestTitle(type: DigestType): string {
+  if (type === "GITHUB_TRENDING") return "GitHub热榜";
   if (type === "AI_NEWS") return getAiNewsTitle();
   if (type === "ARXIV_AI_PAPERS") return "arXiv AI Papers Daily";
   return "Daily Digest";

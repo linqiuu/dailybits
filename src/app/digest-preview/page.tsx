@@ -51,10 +51,11 @@ export default function DigestPreviewPage() {
     </div>
     {loading ? <RequestState title="正在加载卡片" loading /> : failed ? <RequestState title="卡片暂时加载失败" onRetry={() => setReload(value => value + 1)} /> : !preview?.pages.length ? <EmptyState title={kind === "KNOWLEDGE" ? "暂无可预览的知识卡片" : "本期摘要尚未生成"} description={kind === "KNOWLEDGE" ? "先在知识库中添加内容。" : "首次获取摘要后，这里会展示实际推送的卡片。"} variant="compact" /> : <div className="max-w-3xl">
       <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-        <span>{preview.digestDate || preview.title}</span>
+        <span>{preview.digestDate}</span>
         <span>{preview.fetchedAt ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(preview.fetchedAt)) : ""}</span>
       </div>
       <section className="preview-card min-h-[300px] p-6" aria-live="polite" aria-atomic="true">
+        {preview.title && <MarkdownContent className="mb-4 font-semibold">{preview.title}</MarkdownContent>}
         <MarkdownContent className="animate-in fade-in duration-150" key={index}>{preview.pages[index]}</MarkdownContent>
       </section>
       <div className="mt-4 flex items-center justify-between">

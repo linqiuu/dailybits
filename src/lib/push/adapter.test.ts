@@ -1,3 +1,4 @@
+import { getDigestTitle } from "../digest/delivery";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pushToTarget, sendToTarget } from "./adapter";
@@ -172,7 +173,8 @@ test("maps digest pushes to Messaging paged markdown cards", async () => {
   try {
     const payload: DigestPushPayload = {
       receiver: "123456789",
-      title: "GitHub Trending Daily",
+      title: getDigestTitle("GITHUB_TRENDING"),
+      subscriptionManageUrl: "https://learning.example.test/group/123456789?tab=digests",
       items: [
         "**[owner/repo-1](https://github.com/owner/repo-1)**\n\n项目摘要 1。",
         "**[owner/repo-4](https://github.com/owner/repo-4)**\n\n项目摘要 4。",
@@ -197,9 +199,10 @@ test("maps digest pushes to Messaging paged markdown cards", async () => {
     );
     assert.deepEqual(requestedBody, {
       recipient: "123456789",
+      title: "GitHub热榜 -- [订阅管理](https://learning.example.test/group/123456789?tab=digests)",
       content: [
-        "## GitHub Trending Daily\n\n**[owner/repo-1](https://github.com/owner/repo-1)**\n\n项目摘要 1。\n\n2026-08-28 · 1/2",
-        "## GitHub Trending Daily\n\n**[owner/repo-4](https://github.com/owner/repo-4)**\n\n项目摘要 4。\n\n2026-08-28 · 2/2",
+        "**[owner/repo-1](https://github.com/owner/repo-1)**\n\n项目摘要 1。\n\n2026-08-28 · 1/2",
+        "**[owner/repo-4](https://github.com/owner/repo-4)**\n\n项目摘要 4。\n\n2026-08-28 · 2/2",
       ],
     });
   } finally {

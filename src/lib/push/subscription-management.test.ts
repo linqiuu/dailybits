@@ -34,15 +34,17 @@ test("public website configuration rejects non-HTTP URLs, credentials and ambigu
   }
 });
 
-test("management links render in every digest page and knowledge heading without mutating content", () => {
+test("management links appear only in the native card title, not in page content", () => {
   const subscriptionManageUrl = "https://learning.example.test/group/00123456?tab=digests";
-  const payload = { receiver: "00123456", title: "AI 新闻日报", items: ["第一页新闻", "第二页新闻"], digestType: "AI_NEWS" as const, digestDate: "2026-11-02", subscriptionManageUrl };
+  const payload = { receiver: "00123456", title: "AI新闻", items: ["第一页新闻", "第二页新闻"], digestType: "AI_NEWS" as const, digestDate: "2026-11-02", subscriptionManageUrl };
   const request = buildMessagingCardRequest(payload)!;
   assert.ok(Array.isArray(request.content));
-  for (const page of request.content) assert.ok(page.startsWith(`## AI 新闻日报 -- [订阅管理](${subscriptionManageUrl})\n`));
+  assert.equal(request.title, `AI新闻 -- [订阅管理](${subscriptionManageUrl})`);
+  assert.deepEqual(request.content, ["第一页新闻\n\n2026-11-02 · 1/2", "第二页新闻\n\n2026-11-02 · 2/2"]);
   const knowledge = buildMessagingCardRequest({ receiver: "fixture-user", title: "知识卡片", items: ["知识原文"], knowledgeBankId: "bank-1", knowledgePointId: "point-1", subscriptionManageUrl: "https://learning.example.test/dashboard" })!;
-  assert.equal(knowledge.content, "## 知识卡片 -- [订阅管理](https://learning.example.test/dashboard)\n\n知识原文");
-  assert.equal(payload.title, "AI 新闻日报");
+  assert.equal(knowledge.title, "知识卡片 -- [订阅管理](https://learning.example.test/dashboard)");
+  assert.equal(knowledge.content, "知识原文");
+  assert.equal(payload.title, "AI新闻");
   assert.deepEqual(payload.items, ["第一页新闻", "第二页新闻"]);
   assert.equal(formatPushTitle({ title: "标题", subscriptionManageUrl: "https://learning.test/path(with-parentheses)/dashboard" }), "标题 -- [订阅管理](https://learning.test/path%28with-parentheses%29/dashboard)");
 });
