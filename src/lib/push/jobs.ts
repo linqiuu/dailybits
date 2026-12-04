@@ -11,6 +11,7 @@ import { isWorkingDay } from "../subscriptions/workdays";
 import { atZonedTime, dateKey } from "../time";
 import { sendToTarget, type AnyPushPayload, type PushResult } from "./adapter";
 import { buildPayload } from "./payload";
+import { waitForPushSlot } from "./pacing";
 import { withSubscriptionManagement } from "./subscription-management";
 
 type StoredPayload = { payload: AnyPushPayload; cycle?: number; generation?: number };
@@ -173,7 +174,7 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
       return;
     }
     await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { payload: stored as unknown as Prisma.InputJsonValue } });
-    const result = await sendToTarget(stored.payload);
+    const result = await sendToTarget(stored.payload, () => waitForPushSlot(prisma, job.expiresAt));
     if (result.ok) {
       await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { receipt: result, externalMessageId: result.messageId } });
       await finishAccepted(prisma, job, stored, result);
@@ -183,7 +184,7 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
       await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { status: "CANCELLED", lastErrorCode: error.message, lockToken: null, lockedAt: null } });
       return;
     }
-    const code = error instanceof Error && ["RECIPIENT_UNAVAILABLE", "CONTENT_TEMPORARILY_UNAVAILABLE"].includes(error.message) ? error.message : "DELIVERY_PROCESSING_FAILED";
+    const code = error instanceof Error && ["RECIPIENT_UNAVAILABLE", "CONTENT_TEMPORARILY_UNAVAILABLE", "DELIVERY_EXPIRED"].includes(error.message) ? error.message : "DELIVERY_PROCESSING_FAILED";
     // If acceptance was already saved, retry only the local bookkeeping.
     const saved = await prisma.deliveryJob.findUnique({ where: { id: job.id }, select: { receipt: true } });
     if (saved?.receipt && (saved.receipt as { ok?: boolean }).ok) {

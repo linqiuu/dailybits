@@ -223,6 +223,7 @@ test("retries Messaging rate limits with the same idempotency key", async () => 
   const originalFetch = globalThis.fetch;
 
   const idempotencyKeys: string[] = [];
+  let permits = 0;
   let callCount = 0;
 
   process.env.PUSH_PROVIDER = "messaging";
@@ -233,6 +234,7 @@ test("retries Messaging rate limits with the same idempotency key", async () => 
   process.env.MESSAGING_MAX_RETRY_DELAY_MS = "1";
   globalThis.fetch = (async (_input, init) => {
     callCount += 1;
+    assert.equal(permits, callCount);
     const headers = new Headers(init?.headers);
     idempotencyKeys.push(headers.get("Idempotency-Key") ?? "");
     if (callCount === 1) {
@@ -261,16 +263,16 @@ test("retries Messaging rate limits with the same idempotency key", async () => 
   }) as typeof fetch;
 
   try {
-    const ok = await pushToTarget({
+    const result = await sendToTarget({
       receiver: "a1234555",
       title: "AI News Daily",
       items: ["**[News](https://example.com)**\n\n摘要。"],
       digestType: "AI_NEWS",
       digestDate: "2026-08-28",
       idempotencyKey: "dailybits:digest:USER:user-1:AI_NEWS:2026-08-28:09:00",
-    });
+    }, async () => { permits++; });
 
-    assert.equal(ok, true);
+    assert.equal(result.ok, true);
     assert.equal(callCount, 2);
     assert.deepEqual(idempotencyKeys, [
       "dailybits:digest:USER:user-1:AI_NEWS:2026-08-28:09:00",

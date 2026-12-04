@@ -377,6 +377,7 @@ export function validatePushConfiguration(): string[] {
 async function pushMessagingCard(
   payload: AnyPushPayload,
   allowDevDefault = false,
+  beforeSend?: () => Promise<void>,
 ): Promise<PushResult> {
   const url = messagingSendUrl(allowDevDefault);
   if (!url) {
@@ -406,6 +407,7 @@ async function pushMessagingCard(
   );
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await beforeSend?.();
     let response: Response | null = null;
     try {
       response = await fetchWithTimeout(
@@ -497,18 +499,22 @@ async function pushCardServiceQa(payload: PushPayload): Promise<PushResult> {
   }
 }
 
-export async function sendToTarget(payload: AnyPushPayload): Promise<PushResult> {
+export async function sendToTarget(payload: AnyPushPayload, beforeSend?: () => Promise<void>): Promise<PushResult> {
   const provider = pushProvider();
   if (provider === "generic") {
+    await beforeSend?.();
     return pushGeneric(payload);
   }
 
   if (provider === "messaging") {
-    return pushMessagingCard(payload, true);
+    return pushMessagingCard(payload, true, beforeSend);
   }
 
-  if (isQuestionPayload(payload)) return pushCardServiceQa(payload);
-  return pushMessagingCard(payload, true);
+  if (isQuestionPayload(payload)) {
+    await beforeSend?.();
+    return pushCardServiceQa(payload);
+  }
+  return pushMessagingCard(payload, true, beforeSend);
 }
 
 export async function pushToTarget(payload: AnyPushPayload): Promise<boolean> {

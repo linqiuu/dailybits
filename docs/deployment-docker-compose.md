@@ -13,6 +13,20 @@ DailyBits 可以放在一个 Docker Compose 栈里运行：`db` 提供 PostgreSQ
 
 ## 首次部署
 
+### 定时推送限速
+
+在部署的 `.env` 设置 `SCHEDULER_PUSH_INTERVAL_MS=1000`（默认），再执行
+`docker compose up -d --no-build --force-recreate scheduler`。所有 scheduler 副本使用相同值、连接同一个数据库。
+参数为 0 到 60000 的整数毫秒，0 表示关闭限速，非法值会阻止调度服务启动。
+例如 500 表示约每秒最多放行 2 次，2000 表示约每分钟最多 30 次；这是上限，不保证送达速度。
+
+订阅时间是任务入队时间，不是所有人同时收到的时间。个人、群、题目、知识与资讯共用一个发送额度，
+Messaging 重试同样占用额度；限速不会替代上游 429 的退避，也不限制人工触发或其他应用。
+沿用已有 PostgreSQL 状态表，不需要迁移。等待不增加任务重试次数。
+1000 个同刻到期的任务按默认配置至少需约 17 分钟；应让高峰任务数 × 间隔加上接口耗时、
+失败重试的余量，小于 `SCHEDULER_CATCH_UP_MINUTES`（默认 360 分钟），否则过期任务不会补发。
+在管理员总览观察待处理和过期任务；调大 `SCHEDULER_BATCH_SIZE` 不会突破限速。
+
 ```bash
 cp .env.example .env
 docker compose up --build -d
