@@ -8,6 +8,7 @@ export type PushResult =
   | { ok: true; status: "accepted"; messageId?: string; mocked?: boolean }
   | { ok: false; code: string; retryable: boolean; uncertain?: boolean; retryAfterMs?: number };
 type PushProvider = "generic" | "card-service" | "messaging";
+type SendOptions = { beforeSend?: () => Promise<void>; retryInAdapter?: boolean };
 type MessagingCardContent = string | string[] | Record<string, string>;
 
 type CardServiceQaRequest = {
@@ -377,7 +378,7 @@ export function validatePushConfiguration(): string[] {
 async function pushMessagingCard(
   payload: AnyPushPayload,
   allowDevDefault = false,
-  beforeSend?: () => Promise<void>,
+  options: SendOptions = {},
 ): Promise<PushResult> {
   const url = messagingSendUrl(allowDevDefault);
   if (!url) {
@@ -397,7 +398,7 @@ async function pushMessagingCard(
     || process.env.INNER_API_KEY_HEADER?.trim()
     || "X-Inner-API-Key";
   const idempotencyKey = messagingIdempotencyKey(payload);
-  const attempts = Math.min(
+  const attempts = options.retryInAdapter === false ? 1 : Math.min(
     positiveIntegerEnv("MESSAGING_RETRY_ATTEMPTS", DEFAULT_MESSAGING_RETRY_ATTEMPTS),
     5,
   );
@@ -407,7 +408,7 @@ async function pushMessagingCard(
   );
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    await beforeSend?.();
+    await options.beforeSend?.();
     let response: Response | null = null;
     try {
       response = await fetchWithTimeout(
@@ -428,7 +429,7 @@ async function pushMessagingCard(
         const data = (await response.json().catch(() => null)) as MessagingCardResponse | null;
         if (data?.status === "accepted") return { ok: true, status: "accepted", messageId: data.messageId };
         console.error("[Push] messaging card returned 202 without accepted status");
-        return { ok: false, code: "INVALID_ACCEPTANCE_RESPONSE", retryable: true };
+        return { ok: false, code: "INVALID_ACCEPTANCE_RESPONSE", retryable: false, uncertain: true };
       }
 
       const error = await readMessagingError(response);
@@ -439,7 +440,7 @@ async function pushMessagingCard(
     } catch (error) {
       if (attempt === attempts - 1) {
         const message = error instanceof Error ? error.name : String(error);
-        console.error(`[Push] messaging card failed after network retry: ${message}`);
+        console.error(`[Push] messaging card delivery unconfirmed: ${message}`);
         return { ok: false, code: "MESSAGING_NETWORK_UNCERTAIN", retryable: false, uncertain: true };
       }
     }
@@ -488,33 +489,33 @@ async function pushCardServiceQa(payload: PushPayload): Promise<PushResult> {
   if (!response.ok) {
     const error = await response.json().catch(() => null) as { detail?: { code?: string } } | null;
     const code = error?.detail?.code;
-    if (response.status >= 500) return { ok: false, code: code || "QA_SERVICE_UNAVAILABLE", retryable: true };
-    return { ...failureResult(response, code), ...(code === "DELIVERY_UNCERTAIN" ? { ok: false as const, uncertain: true, retryable: false } : {}) } as PushResult;
+    if (code === "DELIVERY_UNCERTAIN") return { ok: false, code, uncertain: true, retryable: false };
+    return failureResult(response, code);
   }
   const data = await response.json().catch(() => null) as { ok?: boolean; card_id?: string } | null;
   if (data?.ok !== true) return { ok: false, code: "INVALID_QA_RESPONSE", retryable: false, uncertain: true };
   return { ok: true, status: "accepted", messageId: data.card_id };
   } catch {
-    return { ok: false, code: "QA_NETWORK_RETRY", retryable: true };
+    return { ok: false, code: "QA_NETWORK_UNCERTAIN", retryable: false, uncertain: true };
   }
 }
 
-export async function sendToTarget(payload: AnyPushPayload, beforeSend?: () => Promise<void>): Promise<PushResult> {
+export async function sendToTarget(payload: AnyPushPayload, options: SendOptions = {}): Promise<PushResult> {
   const provider = pushProvider();
   if (provider === "generic") {
-    await beforeSend?.();
+    await options.beforeSend?.();
     return pushGeneric(payload);
   }
 
   if (provider === "messaging") {
-    return pushMessagingCard(payload, true, beforeSend);
+    return pushMessagingCard(payload, true, options);
   }
 
   if (isQuestionPayload(payload)) {
-    await beforeSend?.();
+    await options.beforeSend?.();
     return pushCardServiceQa(payload);
   }
-  return pushMessagingCard(payload, true, beforeSend);
+  return pushMessagingCard(payload, true, options);
 }
 
 export async function pushToTarget(payload: AnyPushPayload): Promise<boolean> {

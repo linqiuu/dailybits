@@ -270,7 +270,7 @@ test("retries Messaging rate limits with the same idempotency key", async () => 
       digestType: "AI_NEWS",
       digestDate: "2026-08-28",
       idempotencyKey: "dailybits:digest:USER:user-1:AI_NEWS:2026-08-28:09:00",
-    }, async () => { permits++; });
+    }, { beforeSend: async () => { permits++; } });
 
     assert.equal(result.ok, true);
     assert.equal(callCount, 2);
@@ -293,6 +293,37 @@ test("production cannot report a mock success for missing configuration", async 
     Object.assign(process.env, { NODE_ENV: "production" });
     const result = await sendToTarget({ receiver: "fixture", title: "Fixture", items: ["Fixture"], digestType: "AI_NEWS", digestDate: "2026-10-13" });
     assert.deepEqual(result, { ok: false, code: "PUSH_NOT_CONFIGURED", retryable: false });
+  } finally { restoreEnvMap(previous); }
+});
+
+test("scheduled Messaging sends once and returns failure classification to the queue", async (t) => {
+  const previous = saveEnv(["PUSH_PROVIDER", "INNER_API_BASE_URL", "MESSAGING_RETRY_ATTEMPTS"]);
+  process.env.PUSH_PROVIDER = "messaging";
+  process.env.INNER_API_BASE_URL = "http://127.0.0.1:4010";
+  process.env.MESSAGING_RETRY_ATTEMPTS = "5";
+  const payload: DigestPushPayload = { receiver: "fixture", title: "Fixture", items: ["Fixture"], digestType: "AI_NEWS", digestDate: "2026-10-13" };
+  try {
+    const cases = [
+      { reply: () => new Response(null, { status: 429, headers: { "Retry-After": "60" } }), code: "HTTP_429", retryable: true, retryAfter: 60000 },
+      { reply: () => new Response(null, { status: 403 }), code: "HTTP_403", retryable: false },
+      { reply: () => new Response(null, { status: 202 }), code: "INVALID_ACCEPTANCE_RESPONSE", retryable: false, uncertain: true },
+      { reply: () => { throw new Error("timeout"); }, code: "MESSAGING_NETWORK_UNCERTAIN", retryable: false, uncertain: true },
+    ];
+    for (const item of cases) {
+      const fetch = t.mock.method(globalThis, "fetch", async () => item.reply());
+      let permits = 0;
+      try {
+        const result = await sendToTarget(payload, { retryInAdapter: false, beforeSend: async () => { permits++; } });
+        assert.equal(result.ok, false);
+        if (result.ok) throw new Error("Unexpected acceptance");
+        assert.equal(result.code, item.code);
+        assert.equal(result.retryable, item.retryable);
+        assert.equal(result.uncertain, item.uncertain);
+        assert.equal(result.retryAfterMs, item.retryAfter);
+        assert.equal(fetch.mock.callCount(), 1);
+        assert.equal(permits, 1);
+      } finally { fetch.mock.restore(); }
+    }
   } finally { restoreEnvMap(previous); }
 });
 

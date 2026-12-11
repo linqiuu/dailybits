@@ -27,6 +27,12 @@ Messaging 重试同样占用额度；限速不会替代上游 429 的退避，�
 失败重试的余量，小于 `SCHEDULER_CATCH_UP_MINUTES`（默认 360 分钟），否则过期任务不会补发。
 在管理员总览观察待处理和过期任务；调大 `SCHEDULER_BATCH_SIZE` 不会突破限速。
 
+定时任务每轮只向发送接口请求一次。`429` 和 `503` 由调度器按 15、30、60 秒等指数退避重试，
+常规等待最多 10 分钟，若服务端的 `Retry-After` 更长则遵从它。最多 8 轮（含首次），超出有效期不会补发。
+明确拒绝不重试；请求超时或无法确认已受理时标记 `UNKNOWN`，先核对上游，不要直接补发。
+已取得受理回执时只重试本地入账，耗尽后标记 `LOCAL_RECORDING_EXHAUSTED` 并保留回执。
+`MESSAGING_RETRY_ATTEMPTS` 等发送端重试参数仅影响不经调度队列的调用。
+
 ```bash
 cp .env.example .env
 docker compose up --build -d

@@ -158,15 +158,23 @@ async function finishAccepted(prisma: PrismaClient, job: DeliveryJob, stored: St
 }
 
 async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: string) {
+  let acceptance = job.receipt as Extract<PushResult, { ok: true }> | null;
   const heartbeat = setInterval(() => { void prisma.deliveryJob.updateMany({ where: { id: job.id, status: "PROCESSING", lockToken: job.lockToken }, data: { lockedAt: new Date() } }).catch(() => {}); }, 60000);
   try {
+    if (job.attempts > MAX_ATTEMPTS) {
+      await prisma.deliveryJob.updateMany({
+        where: { id: job.id, status: "PROCESSING", lockToken: job.lockToken },
+        data: { status: "FAILED", lastErrorCode: acceptance?.ok ? "LOCAL_RECORDING_EXHAUSTED" : "DELIVERY_ATTEMPTS_EXHAUSTED", lockToken: null, lockedAt: null },
+      });
+      return;
+    }
     const stored = job.payload as StoredPayload | null ?? await preparePayload(prisma, job, timezone);
     if (!stored) {
       await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { status: "CANCELLED", lastErrorCode: "SUBSCRIPTION_UNAVAILABLE", lockToken: null, lockedAt: null } });
       return;
     }
-    if (job.receipt && (job.receipt as { ok?: boolean }).ok) {
-      await finishAccepted(prisma, job, stored, job.receipt as Extract<PushResult, { ok: true }>);
+    if (acceptance?.ok) {
+      await finishAccepted(prisma, job, stored, acceptance);
       return;
     }
     if (!(await stillActive(prisma, job, stored))) {
@@ -174,8 +182,12 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
       return;
     }
     await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { payload: stored as unknown as Prisma.InputJsonValue } });
-    const result = await sendToTarget(stored.payload, () => waitForPushSlot(prisma, job.expiresAt));
+    const result = await sendToTarget(stored.payload, {
+      beforeSend: () => waitForPushSlot(prisma, job.expiresAt),
+      retryInAdapter: false,
+    });
     if (result.ok) {
+      acceptance = result;
       await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { receipt: result, externalMessageId: result.messageId } });
       await finishAccepted(prisma, job, stored, result);
     } else await reschedule(prisma, job, result);
@@ -185,11 +197,17 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
       return;
     }
     const code = error instanceof Error && ["RECIPIENT_UNAVAILABLE", "CONTENT_TEMPORARILY_UNAVAILABLE", "DELIVERY_EXPIRED"].includes(error.message) ? error.message : "DELIVERY_PROCESSING_FAILED";
-    // If acceptance was already saved, retry only the local bookkeeping.
-    const saved = await prisma.deliveryJob.findUnique({ where: { id: job.id }, select: { receipt: true } });
-    if (saved?.receipt && (saved.receipt as { ok?: boolean }).ok) {
-      await prisma.deliveryJob.updateMany({ where: { id: job.id, lockToken: job.lockToken }, data: { status: "PENDING", lastErrorCode: "LOCAL_RECORDING_RETRY", nextAttemptAt: retryAt(new Date(), 1), lockToken: null, lockedAt: null } });
-    } else await reschedule(prisma, job, { ok: false, code, retryable: true, retryAfterMs: code === "CONTENT_TEMPORARILY_UNAVAILABLE" ? getDigestFetchFailureCooldownMs() : undefined });
+    // Keep the in-memory receipt too, in case the first receipt write failed.
+    if (acceptance?.ok) {
+      const canRetry = job.attempts < MAX_ATTEMPTS;
+      await prisma.deliveryJob.updateMany({
+        where: { id: job.id, status: "PROCESSING", lockToken: job.lockToken },
+        data: { receipt: acceptance, externalMessageId: acceptance.messageId,
+          status: canRetry ? "PENDING" : "FAILED",
+          lastErrorCode: canRetry ? "LOCAL_RECORDING_RETRY" : "LOCAL_RECORDING_EXHAUSTED",
+          nextAttemptAt: retryAt(new Date(), job.attempts), lockToken: null, lockedAt: null },
+      });
+    } else await reschedule(prisma, job, { ok: false, code, retryable: code !== "DELIVERY_EXPIRED", retryAfterMs: code === "CONTENT_TEMPORARILY_UNAVAILABLE" ? getDigestFetchFailureCooldownMs() : undefined });
   } finally { clearInterval(heartbeat); }
 }
 
