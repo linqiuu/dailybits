@@ -14,6 +14,7 @@ interface Bank {
   id: string;
   title: string;
   description: string | null;
+  sample?: string | null;
   creatorId: string;
   subscriberCount: number;
   answerCount: number;
@@ -143,8 +144,8 @@ export function BankExplorer({
           <div
             className={
               layout === "list"
-                ? "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                : "grid grid-cols-1 gap-4 md:grid-cols-2"
+                ? "catalog-grid"
+                : "grid grid-cols-1 gap-x-6 md:grid-cols-2"
             }
           >
             {data.banks.map((bank) => (
@@ -152,7 +153,7 @@ export function BankExplorer({
                 <BankCard
                   id={bank.id}
                   title={bank.title}
-                  description={bank.description}
+                  description={bank.sample ? "例题 · " + bank.sample : bank.description}
                   creator={bank.creator}
                   questionCount={bank._count.questions}
                   subscriberCount={bank.subscriberCount}

@@ -1,4 +1,4 @@
-import { isEmptyNewsEdition, parseCachedItems } from "@/lib/digest/delivery";
+import { readEdition } from "@/lib/catalog/protocol";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminSession, getCurrentSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(90, Math.trunc(rawDays))) : 7;
     const now = new Date();
     const { start, end } = calendarRange(now, days);
-    const [questionBankCount, knowledgeBankCount, questionCount, knowledgePointCount, subscriptions, dailyRows, bankRows, answerers, states, jobCounts, failures, caches, mostSubscribed] = await Promise.all([
+    const [questionBankCount, knowledgeBankCount, questionCount, knowledgePointCount, subscriptions, dailyRows, bankRows, answerers, states, jobCounts, failures, caches, channels, mostSubscribed] = await Promise.all([
       prisma.questionBank.count(), prisma.knowledgeBank.count(), prisma.question.count(), prisma.knowledgePoint.count(),
       Promise.all([
         prisma.subscription.count(), prisma.knowledgeSubscription.count(), prisma.digestSubscription.count(),
@@ -38,9 +38,11 @@ export async function GET(request: NextRequest) {
       prisma.schedulerState.findMany(),
       prisma.deliveryJob.groupBy({ by: ["status"], where: { scheduledAt: { gte: start, lt: end } }, _count: { _all: true } }),
       prisma.deliveryJob.findMany({ where: { status: { in: ["FAILED", "UNKNOWN", "PENDING"] }, scheduledAt: { gte: start, lt: end } }, select: { id: true, kind: true, status: true, pushTime: true, scheduleDate: true, attempts: true, lastErrorCode: true, nextAttemptAt: true }, orderBy: { scheduledAt: "desc" }, take: 10 }),
-      prisma.digestCache.findMany({ orderBy: { fetchedAt: "desc" }, distinct: ["digestType"], select: { digestType: true, digestDate: true, fetchedAt: true, items: true } }),
+      prisma.digestCache.findMany({ where: { digestDate: dateKey(now) }, select: { digestType: true, digestDate: true, fetchedAt: true, items: true } }),
+      prisma.digestChannel.findMany({ where: { active: true }, orderBy: { position: "asc" } }),
       prisma.questionBank.findMany({ orderBy: { subscriberCount: "desc" }, take: 10, select: { id: true, title: true, subscriberCount: true, _count: { select: { questions: true } } } }),
     ]);
+    const catalog = states.find(s => s.id === "github-catalog");
     const dailyMap = new Map(dailyRows.map(row => [row.date, row]));
     const daily = Array.from({ length: days }, (_, index) => {
       const date = dateKey(new Date(start.getTime() + index * 86400000));
@@ -66,7 +68,12 @@ export async function GET(request: NextRequest) {
       topSubscribedBanks: [...ranked].sort((a, b) => b.subscriberCount - a.subscriberCount || b.answers - a.answers).slice(0, 10),
       operations: { schedulerLastTickAt: scheduler?.lastTickAt ?? null, schedulerHealthy: !!scheduler && now >= scheduler.lastTickAt && now.getTime() - scheduler.lastTickAt.getTime() < 180000, pushConfigured: !validatePushConfiguration().length,
         qaLastSyncAt: qa?.lastTickAt ?? null, qaSyncError: qa?.lastErrorCode ?? null, jobs: Object.fromEntries(jobCounts.map(row => [row.status, row._count._all])), failures,
-        caches: caches.map(cache => ({ digestType: cache.digestType, digestDate: cache.digestDate, fetchedAt: cache.fetchedAt, emptyEdition: cache.digestType === "AI_NEWS" && isEmptyNewsEdition(cache.items), available: Boolean(parseCachedItems(cache.items, cache.digestType)) })) },
+        catalog: { lastTickAt: catalog?.lastTickAt ?? null, error: catalog?.lastErrorCode ?? null, revision: catalog?.cursor?.split(":")[1]?.slice(0, 8) ?? null },
+        caches: channels.map(channel => {
+          const cache = caches.find(c => c.digestType === channel.id);
+          const edition = readEdition(cache?.items, channel.repository);
+          return { digestType: channel.id, title: channel.title, fetchedAt: edition ? cache?.fetchedAt : null, emptyEdition: edition?.pages.length === 0, available: !!edition?.pages.length };
+        }) },
     });
   } catch {
     console.error("[Admin] Failed to fetch overview");

@@ -97,7 +97,7 @@ export function KnowledgeSubscriptionList() {
           title="还没有知识卡片订阅"
           description="订阅一个知识库，每天收到一张 Markdown 知识卡。"
           illustration="book"
-          action={{ label: "去发现知识卡片", href: "/" }}
+          action={{ label: "去发现知识卡片", href: "/?channel=knowledge" }}
           variant="compact"
         />
       </div>
@@ -108,15 +108,14 @@ export function KnowledgeSubscriptionList() {
     <div className="space-y-4">
       <h2 className="panel-title text-lg">知识卡片订阅</h2>
       <div className="space-y-3">
-        {subscriptions.map((sub, index) => (
+        {subscriptions.map((sub) => (
           <Card
             key={sub.id}
-            className="content-card paper-rise card-hover"
-            style={{ animationDelay: `${index * 70}ms` }}
+            className="directory-record rounded-none border-0 border-t py-4 [&>[data-slot]]:px-0"
           >
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-              <div className="space-y-2">
-                <CardTitle className="text-base font-semibold">{sub.bank.title}</CardTitle>
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 space-y-2">
+                <CardTitle className="break-words text-lg font-semibold">{sub.bank.title}</CardTitle>
                 <div className="flex flex-wrap gap-1.5">
                     <Badge variant="outline">{learningStatusLabels[sub.status]}</Badge><Badge variant="outline">{learningModeLabels[sub.mode]}</Badge><Badge variant="outline">{pushOrderLabels[sub.pushOrder ?? "SEQUENTIAL"]}</Badge>
                   {sub.pushTimes.map((time) => (

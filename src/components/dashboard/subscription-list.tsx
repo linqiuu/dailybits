@@ -86,7 +86,7 @@ export function SubscriptionList() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <h2 className="panel-title text-lg">我的订阅</h2>
+        <h2 className="panel-title text-lg">题库订阅</h2>
         <div className="space-y-3">
           {[1, 2].map((i) => (
             <Card key={i} className="animate-pulse">
@@ -105,12 +105,12 @@ export function SubscriptionList() {
   if (subscriptions.length === 0) {
     return (
       <div className="space-y-4">
-        <h2 className="panel-title text-lg">我的订阅</h2>
+        <h2 className="panel-title text-lg">题库订阅</h2>
         <EmptyState
-          title="书房空空如也"
-          description="去探索一些有趣的题库，挑几本加入你的每日书单吧。"
+          title="暂无题库订阅"
+          description=""
           illustration="book"
-          action={{ label: "去发现题库", href: "/" }}
+          action={{ label: "浏览题库", href: "/?channel=banks" }}
           variant="compact"
         />
       </div>
@@ -119,9 +119,9 @@ export function SubscriptionList() {
 
   return (
     <div className="space-y-4">
-      <h2 className="panel-title text-lg">我的订阅</h2>
+      <h2 className="panel-title text-lg">题库订阅</h2>
       <div className="space-y-3">
-        {subscriptions.map((sub, index) => {
+        {subscriptions.map((sub) => {
           const total = sub.questionCount;
           const pushed = sub.pushedCount;
           const pct = total > 0 ? Math.min(100, (pushed / total) * 100) : 0;
@@ -133,12 +133,11 @@ export function SubscriptionList() {
           return (
             <Card
               key={sub.id}
-              className="content-card paper-rise card-hover"
-              style={{ animationDelay: `${index * 70}ms` }}
+              className="directory-record rounded-none border-0 border-t py-4 [&>[data-slot]]:px-0"
             >
-              <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div className="space-y-2">
-                  <CardTitle className="text-base font-semibold">
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 space-y-2">
+                  <CardTitle className="break-words text-lg font-semibold">
                     {sub.bank.title}
                   </CardTitle>
                   <div className="flex flex-wrap gap-1.5">

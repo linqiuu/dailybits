@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BookOpenCheck, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { LearningCatalogCard } from "@/components/ui/learning-catalog-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PushTimeFields, pushTimeError } from "@/components/bank/push-time-fields";
-import { SubscriptionPolicyFields } from "./subscription-policy-fields";
+import { AdvancedPolicyFields } from "./subscription-policy-fields";
 import type { LearningSubscriptionMode, SubscriptionPushOrder } from "@/types";
 import { toast } from "sonner";
 import { isGroupId } from "@/lib/groups/identity";
@@ -45,6 +45,7 @@ export interface BankCardProps {
   subscriptionWeekdays: number[];
   subscriptionPushTimes: string[];
   recommendedSubscriptionMode?: LearningSubscriptionMode;
+  actionOnly?: boolean;
   isLoggedIn?: boolean;
   isSubscribed?: boolean;
   subscriptionCount?: number;
@@ -68,6 +69,7 @@ export function BankCard({
   subscriptionWeekdays,
   subscriptionPushTimes,
   recommendedSubscriptionMode = "CURRENT_EDITION",
+  actionOnly,
   isLoggedIn = false,
   isSubscribed = false,
   subscriptionCount = 0,
@@ -145,6 +147,7 @@ export function BankCard({
 
   return (
     <LearningCatalogCard
+      actionOnly={actionOnly}
       href={`/bank/${id}`}
       title={title}
       description={description}
@@ -152,7 +155,6 @@ export function BankCard({
       count={questionCount}
       countLabel="道题"
       subscribers={subCount}
-      icon={BookOpenCheck}
       schedule={scheduleSummary}
       subscribed={subscribed}
       activity={accuracy !== null ? `${answererCount} 人答题 · ${answerCount} 次作答 · 正确率 ${accuracy}%` : undefined}
@@ -174,7 +176,7 @@ export function BankCard({
               }
               setOpen(next);
             }}>
-              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-2.5 text-primary" />}>
+              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-3" />}>
                 <Plus className="size-3.5" aria-hidden />
                 {targetType === "GROUP" ? "订阅到群" : "订阅"}
               </DialogTrigger>
@@ -184,10 +186,10 @@ export function BankCard({
                   {targetType === "GROUP" ? <DialogDescription className="break-all">接收群：{targetId}</DialogDescription> : null}
                 </DialogHeader>
                 <div className="space-y-4">
-                  <SubscriptionPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} endCondition={endCondition} repeatCount={repeatCount}
-                    onReviewChange={(end, count) => { setEndCondition(end); setRepeatCount(count); }} disabled={loading} />
                   {!fixedSchedule && <PushTimeFields times={pushTimes} onChange={setPushTimes} disabled={loading} workdays />}
                   {fixedSchedule && <p className="text-sm text-muted-foreground">{scheduleSummary}</p>}
+                  <AdvancedPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} endCondition={endCondition} repeatCount={repeatCount}
+                    onReviewChange={(end, count) => { setEndCondition(end); setRepeatCount(count); }} disabled={loading} />
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>

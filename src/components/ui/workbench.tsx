@@ -17,7 +17,7 @@ export function PageHeader({
   return (
     <section className={cn("page-hero flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0 space-y-2">
-        <h1 className="max-w-3xl text-3xl font-bold leading-tight text-foreground">
+        <h1 className="max-w-3xl break-words text-3xl font-bold leading-tight text-foreground">
           {title}
         </h1>
         {description ? (
@@ -26,7 +26,7 @@ export function PageHeader({
           </p>
         ) : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="flex max-w-full flex-wrap gap-2">{action}</div> : null}
     </section>
   );
 }

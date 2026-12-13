@@ -1,132 +1,36 @@
-import {
-  BookOpenCheck,
-  Brain,
-  ChevronDown,
-  Newspaper,
-  Plus,
-  UploadCloud,
-} from "lucide-react";
 import { Suspense } from "react";
 import Link from "next/link";
+import { PanelsTopLeft } from "lucide-react";
 import { BankExplorer } from "@/components/bank/bank-explorer";
 import { DigestSubscriptionList } from "@/components/dashboard/digest-subscription-list";
 import { KnowledgeExplorer } from "@/components/knowledge/knowledge-explorer";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { DiscoveryTabs } from "@/components/layout/discovery-tabs";
-import {
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { DailyRead } from "@/components/discovery/daily-read";
 
-const channels = [
-  {
-    label: "题库",
-    value: "banks",
-    icon: BookOpenCheck,
-  },
-  {
-    label: "知识卡",
-    value: "knowledge",
-    icon: Brain,
-  },
-  {
-    label: "资讯与热榜",
-    value: "digests",
-    icon: Newspaper,
-  },
-];
+export default async function Home({ searchParams }: {
+  searchParams: Promise<{ channel?: string; digest?: string }>;
+}) {
+  const { channel, digest } = await searchParams;
+  if (channel !== "banks" && channel !== "knowledge" && channel !== "digests") {
+    return (
+      <Suspense fallback={<p className="request-state" aria-busy="true">正在加载精选内容…</p>}>
+        <DailyRead />
+      </Suspense>
+    );
+  }
 
-const creationLinks = [
-  {
-    href: "/bank/new",
-    icon: UploadCloud,
-    title: "创建题库",
-    detail: "上传 Excel、粘贴 JSON，或用 AI 从文本生成题目。",
-  },
-  {
-    href: "/knowledge/new",
-    icon: Brain,
-    title: "创建知识库",
-    detail: "整理短知识点，之后按用户选择的时间推送。",
-  },
-];
-
-export default function Home() {
   return (
-    <div className="home-index page-enter">
-      <section className="home-frame">
-        <Suspense fallback={<h1 className="home-title">发现内容</h1>}>
-        <DiscoveryTabs>
-        <div className="home-command">
-          <div className="home-heading">
-            <h1 className="home-title">发现内容</h1>
-            <TabsList aria-label="内容频道" variant="line" className="home-channel-list">
-              {channels.map(({ value, label, icon: Icon }) => (
-                <TabsTrigger key={value} value={value} className="home-channel-tab">
-                  <Icon className="size-4" aria-hidden />{label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-          <div className="home-actions">
-            <Button
-              className="h-9 text-muted-foreground"
-              variant="ghost"
-              render={<Link href="/digest-preview" />}
-              nativeButton={false}
-            >
-              <Newspaper className="size-4" aria-hidden />
-              卡片预览
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button className="home-primary-action h-9 px-3.5" />}>
-                <Plus className="size-4" aria-hidden />
-                创建
-                <ChevronDown className="size-3.5" aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {creationLinks.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <DropdownMenuItem key={item.href}>
-                      <Link
-                        href={item.href}
-                        className="flex w-full items-center gap-2"
-                        aria-label={`${item.title}：${item.detail}`}
-                        title={item.detail}
-                      >
-                        <Icon className="size-4" aria-hidden />
-                        {item.title}
-                      </Link>
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-          <div className="home-feed-panel">
-            <TabsContent value="banks" className="home-panel">
-              <BankExplorer showCreate={false} emptyVariant="compact" layout="list" />
-            </TabsContent>
-            <TabsContent value="knowledge" className="home-panel">
-              <KnowledgeExplorer showCreate={false} emptyVariant="compact" layout="list" />
-            </TabsContent>
-            <TabsContent value="digests" className="home-panel">
-              <DigestSubscriptionList />
-            </TabsContent>
-          </div>
-        </DiscoveryTabs>
-        </Suspense>
-      </section>
+    <div className="page-enter space-y-5">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">
+          {channel === "banks" ? "题库" : channel === "knowledge" ? "知识卡" : "资讯与热榜"}
+        </h1>
+        {channel !== "banks" && <Link href="/digest-preview" className="edition-link">
+          <PanelsTopLeft className="size-4" /> 卡片预览
+        </Link>}
+      </div>
+      {channel === "banks" ? <BankExplorer showCreate={false} emptyVariant="compact" layout="list" />
+        : channel === "knowledge" ? <KnowledgeExplorer showCreate={false} emptyVariant="compact" layout="list" />
+        : <DigestSubscriptionList key={digest} initialChannel={digest} />}
     </div>
   );
 }

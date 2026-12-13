@@ -378,7 +378,7 @@ export default function EditKnowledgeBankPage({
       <div className="editor-hero flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold text-foreground">
+            <h1 className="text-3xl font-bold text-foreground">
               {bank.title}
             </h1>
             <Badge variant="secondary">{bank.points.length} 条</Badge>
@@ -434,14 +434,14 @@ export default function EditKnowledgeBankPage({
 
       <div className="max-w-5xl">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
-          <TabsList variant="line" className="stream-toolbar h-auto w-full flex-wrap gap-1 p-1">
-            <TabsTrigger value="manual" className="min-w-[6rem] flex-1">
+          <TabsList variant="line" className="h-auto max-w-full flex-wrap justify-start gap-x-4 gap-y-2 p-0">
+            <TabsTrigger value="manual" className="flex-none">
               添加知识点
             </TabsTrigger>
-            <TabsTrigger value="ai" className="min-w-[6rem] flex-1">
+            <TabsTrigger value="ai" className="flex-none">
               AI 生成
             </TabsTrigger>
-            <TabsTrigger value="manage" className="min-w-[6rem] flex-1">
+            <TabsTrigger value="manage" className="flex-none">
               管理
               <Badge variant="secondary" className="ml-1">
                 {bank.points.length}

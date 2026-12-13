@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookMarked, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Eye, Pencil, Users } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Eye, Pencil, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -177,7 +177,7 @@ export function CreatedContentList() {
         <TabsContent value="question-banks">
           {questionBanks.length > 0 ? (
             <div className="grid gap-3 lg:grid-cols-2">
-              {questionBanks.map((bank, index) => (
+              {questionBanks.map((bank) => (
                 <CreatedItemCard
                   key={bank.id}
                   title={bank.title}
@@ -192,7 +192,6 @@ export function CreatedContentList() {
                   updatedAt={bank.updatedAt}
                   viewHref={`/bank/${bank.id}`}
                   editHref={`/bank/${bank.id}/edit`}
-                  appearDelayMs={index * 60}
                 />
               ))}
             </div>
@@ -210,7 +209,7 @@ export function CreatedContentList() {
         <TabsContent value="knowledge-banks">
           {knowledgeBanks.length > 0 ? (
             <div className="grid gap-3 lg:grid-cols-2">
-              {knowledgeBanks.map((bank, index) => (
+              {knowledgeBanks.map((bank) => (
                 <CreatedItemCard
                   key={bank.id}
                   title={bank.title}
@@ -222,7 +221,6 @@ export function CreatedContentList() {
                   updatedAt={bank.updatedAt}
                   viewHref={`/knowledge/${bank.id}`}
                   editHref={`/knowledge/${bank.id}/edit`}
-                  appearDelayMs={index * 60}
                 />
               ))}
             </div>
@@ -263,7 +261,6 @@ function CreatedItemCard({
   updatedAt,
   viewHref,
   editHref,
-  appearDelayMs,
 }: {
   title: string;
   description: string | null;
@@ -277,9 +274,7 @@ function CreatedItemCard({
   updatedAt: string;
   viewHref: string;
   editHref: string;
-  appearDelayMs: number;
 }) {
-  const Icon = icon === "question" ? BookOpen : BookMarked;
   const formattedDate = formatDate(updatedAt);
   const accuracy = answerCount > 0
     ? Math.round((correctAnswerCount / answerCount) * 1000) / 10
@@ -287,17 +282,13 @@ function CreatedItemCard({
 
   return (
     <Card
-      className="content-card paper-rise card-hover"
-      style={{ animationDelay: `${appearDelayMs}ms` }}
+      className="directory-record rounded-none border-0 border-t py-4 [&>[data-slot]]:px-0"
     >
       <CardHeader className="gap-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-              <Icon className="size-4" aria-hidden />
-            </div>
             <div className="min-w-0 space-y-1">
-              <CardTitle className="truncate text-base font-semibold" title={title}>
+              <CardTitle className="break-words text-lg font-semibold" title={title}>
                 {title}
               </CardTitle>
               {description ? (

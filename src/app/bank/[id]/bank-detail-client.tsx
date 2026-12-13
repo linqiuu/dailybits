@@ -70,10 +70,9 @@ export function BankDetailClient({ bank, isCreator, canViewAnswers = false, subs
 
   return (
     <>
-      <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <WorkbenchPanel className="editor-hero" padded={false}>
-          <CardHeader className="flex flex-row items-start justify-between gap-4 p-0">
-            <div className="min-w-0 space-y-3">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 p-0">
+            <div className="min-w-[min(100%,16rem)] flex-1 space-y-3">
               <div className="space-y-1">
                 <h1 className="text-2xl font-semibold">{bank.title}</h1>
                 {bank.description ? (
@@ -118,28 +117,16 @@ export function BankDetailClient({ bank, isCreator, canViewAnswers = false, subs
           </CardHeader>
         </WorkbenchPanel>
 
-        {subscriptionSlot}
-      </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="lg:col-start-2 lg:row-start-1">{subscriptionSlot}</div>
 
-      <Tabs defaultValue={canViewAnswers && searchParams.get("tab") === "answers" ? "answers" : "questions"} className="space-y-4">
+      <Tabs defaultValue={canViewAnswers && searchParams.get("tab") === "answers" ? "answers" : "questions"} className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
         <TabsList variant="line">
           <TabsTrigger value="questions">题目列表</TabsTrigger>
           {canViewAnswers && <TabsTrigger value="answers">答题记录</TabsTrigger>}
         </TabsList>
         <TabsContent value="questions">
-      <Card className="content-card">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <BookOpenCheck className="size-4 text-primary" />
-            题目列表
-            {bank.questions.length > 0 && (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">
-                共 {bank.questions.length} 题
-              </span>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      <section>
           {bank.questions.length === 0 ? (
             <p className="py-8 text-center text-muted-foreground">
               暂无题目，添加题目后将在此展示
@@ -150,9 +137,9 @@ export function BankDetailClient({ bank, isCreator, canViewAnswers = false, subs
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b">
-                      <th className="pb-2 text-left font-medium">序号</th>
+                      <th className="w-14 pb-2 text-left font-medium">序号</th>
                       <th className="pb-2 text-left font-medium">内容</th>
-                      <th className="pb-2 text-left font-medium">状态</th>
+                      <th className="w-20 pb-2 text-left font-medium">状态</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -161,7 +148,7 @@ export function BankDetailClient({ bank, isCreator, canViewAnswers = false, subs
                         <td className="py-3">
                           {(questionPage - 1) * QUESTIONS_PER_PAGE + i + 1}
                         </td>
-                        <td className="py-3 text-muted-foreground line-clamp-2">
+                        <td className="max-w-prose break-words px-2 py-3">
                           {q.content}
                         </td>
                         <td className="py-3">{q.status === "PUBLISHED" ? "已发布" : "草稿"}</td>
@@ -195,12 +182,11 @@ export function BankDetailClient({ bank, isCreator, canViewAnswers = false, subs
               )}
             </>
           )}
-        </CardContent>
-      </Card>
-
+      </section>
         </TabsContent>
         {canViewAnswers && <TabsContent value="answers"><AnswerRecords bankId={bank.id} /></TabsContent>}
       </Tabs>
+      </div>
       <Card className="content-card">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">

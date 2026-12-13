@@ -122,9 +122,9 @@ export default function NewBankPage() {
       <form
         id="new-bank-form"
         onSubmit={handleSubmit}
-        className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
+        className="creation-layout grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <WorkbenchPanel className="space-y-5">
+        <WorkbenchPanel padded={false} className="space-y-5">
           <section className="space-y-4">
             <div className="flex items-center gap-2">
               <FileText className="size-4 text-primary" />
@@ -210,15 +210,15 @@ export default function NewBankPage() {
               </Badge>
             </div>
             <div className="mt-4 grid gap-2 text-sm">
-              <div className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2">
+              <div className="flex items-center gap-2 border-t pt-2">
                 <LockKeyhole className="size-4 text-muted-foreground" />
                 <span className="min-w-0 truncate">{VISIBILITY_LABELS[visibility]}</span>
               </div>
-              <div className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2">
+              <div className="flex items-center gap-2 border-t pt-2">
                 <Users className="size-4 text-muted-foreground" />
                 <span className="min-w-0 truncate">{departmentSummary}</span>
               </div>
-              <div className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2">
+              <div className="flex items-center gap-2 border-t pt-2">
                 <CalendarClock className="size-4 text-muted-foreground" />
                 <span className="min-w-0 truncate">
                   {formatSubscriptionSchedule(schedule)}

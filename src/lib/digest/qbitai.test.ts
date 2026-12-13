@@ -85,7 +85,7 @@ test("Qbitai: one fixed Shanghai edition, no previous-weekend catch-up or source
     await enqueueDueJobs(scheduler as never, early, "Asia/Shanghai");
     assert.equal(scheduled.length, 1);
     assert.deepEqual(scheduled[0].scheduledAt, early);
-    assert.deepEqual(scheduled[0].nextAttemptAt, window.end);
+    assert.deepEqual(scheduled[0].nextAttemptAt, early, "repository deliveries no longer wait on a provider cutoff");
   } finally {
     for (const key of ["AI_NEWS_PROVIDER", "QBITAI_CUTOFF_TIME", "LLM_API_KEY", "LLM_API_BASE_URL"]) {
       if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key];

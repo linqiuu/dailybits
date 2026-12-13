@@ -554,7 +554,7 @@ export default function EditBankPage({
   return (
     <div className="page-enter space-y-6">
       <div className="editor-hero flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-foreground">
+        <h1 className="text-3xl font-bold text-foreground">
           {bank.title}
         </h1>
         <Link
@@ -566,7 +566,7 @@ export default function EditBankPage({
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList variant="line" className="stream-toolbar h-auto w-full flex-wrap gap-1 p-1">
+        <TabsList variant="line" className="h-auto max-w-full flex-wrap justify-start gap-x-4 gap-y-2 p-0">
           <TabsTrigger value="settings" className="flex-1 min-w-[4.5rem]">
             设置
           </TabsTrigger>

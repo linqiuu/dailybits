@@ -156,7 +156,7 @@ export function KnowledgeDetailClient({
                   <p className="pt-0.5 font-mono text-sm tabular-nums text-muted-foreground">
                     {String(point.displayIndex).padStart(2, "0")}
                   </p>
-                  <MarkdownContent>{point.content}</MarkdownContent>
+                  <MarkdownContent className="max-w-[72ch]">{point.content}</MarkdownContent>
                 </article>
               ))}
               {paginatedPoints.totalPages > 1 ? (

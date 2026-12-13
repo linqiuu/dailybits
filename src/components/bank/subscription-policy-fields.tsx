@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,5 +110,21 @@ export function SubscriptionPolicyFields({
         </div>
       )}
     </div>
+  );
+}
+
+export function AdvancedPolicyFields(props: Parameters<typeof SubscriptionPolicyFields>[0]) {
+  return (
+    <details className="group border-t">
+      <summary className="flex cursor-pointer list-none items-center gap-2 pt-4 text-sm">
+        <span className="font-medium">推送规则</span>
+        <span className="ml-auto text-xs text-muted-foreground">
+          {learningModeLabels[props.mode]} · {pushOrderLabels[props.pushOrder ?? "SEQUENTIAL"]}
+          {props.endCondition === "REPEAT_N_TIMES" && props.repeatCount ? " · 复习 " + (props.repeatCount - 1) + " 轮" : null}
+        </span>
+        <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="pt-4"><SubscriptionPolicyFields {...props} /></div>
+    </details>
   );
 }

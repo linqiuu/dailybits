@@ -19,8 +19,8 @@ test("learning catalogues share title links, inline metadata, schedule and separ
 
 test("catalogue cards do not fabricate activity visualizations or fallback descriptions", () => {
   for (const value of [source, bankSource, knowledgeSource]) {
-    assert.doesNotMatch(value, /SignalBars|signalValues|QUESTION BANK|KNOWLEDGE DECK/);
+    assert.doesNotMatch(value, /learning-cover|SignalBars|signalValues|QUESTION BANK|KNOWLEDGE DECK/);
   }
-  assert.match(source, /description \? <p className="learning-description"/);
+  assert.match(source, /description \? <ItemDescription className="learning-description line-clamp-2"/);
   assert.match(bankSource, /accuracy !== null/);
 });

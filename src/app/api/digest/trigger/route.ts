@@ -1,15 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isAdminSession } from "@/lib/auth";
-import { getAiNewsDigestCacheDate } from "@/lib/digest/sources";
-import {
-  SUBSCRIBABLE_DIGEST_TYPES,
-  isSubscribableDigestType,
-} from "@/lib/digest/options";
+import { readEdition } from "@/lib/catalog/protocol";
 import {
   getDigestDate,
-  getDigestTitle,
-  getDigestItemsForDate,
   pushDigestToTarget,
   resolveDigestReceiver,
 } from "@/lib/digest/delivery";
@@ -36,12 +30,8 @@ export async function POST(request: NextRequest) {
       targetId?: string;
     };
 
-    if (!isSubscribableDigestType(digestType)) {
-      return NextResponse.json(
-        { error: `digestType must be ${SUBSCRIBABLE_DIGEST_TYPES.join(" or ")}` },
-        { status: 400 },
-      );
-    }
+    const channel = typeof digestType === "string" && await prisma.digestChannel.findUnique({ where: { id: digestType } });
+    if (!channel || !channel.active) return NextResponse.json({ error: "Invalid channel" }, { status: 400 });
 
     const subscription = targetId
       ? await prisma.digestSubscription.findUnique({
@@ -53,7 +43,7 @@ export async function POST(request: NextRequest) {
           where: { digestType, isActive: true },
         });
 
-    if (!subscription) {
+    if (!subscription?.isActive) {
       return NextResponse.json(
         { error: "Digest subscription not found" },
         { status: 404 },
@@ -63,13 +53,13 @@ export async function POST(request: NextRequest) {
     const timezone = process.env.SCHEDULER_TIMEZONE ?? "Asia/Shanghai";
     const now = new Date();
     const scheduleDate = getDigestDate(now, timezone);
-    const digestDate = digestType === "AI_NEWS"
-      ? getAiNewsDigestCacheDate(now, timezone)
-      : scheduleDate;
-    const items = await getDigestItemsForDate(prisma, digestType, digestDate);
-    if (items.length === 0) {
+    const digestDate = scheduleDate;
+    const cache = await prisma.digestCache.findUnique({ where: { digestType_digestDate: { digestType, digestDate } } });
+    const edition = readEdition(cache?.items, channel.repository);
+    const items = edition?.pages;
+    if (!edition || !items?.length) {
       return NextResponse.json(
-        { error: "Digest content is temporarily unavailable; retry after the fetch cooldown." },
+        { error: "Digest content is temporarily unavailable; no published issue." },
         { status: 503 },
       );
     }
@@ -80,7 +70,7 @@ export async function POST(request: NextRequest) {
     );
     const success = await pushDigestToTarget(withSubscriptionManagement({
       receiver,
-      title: getDigestTitle(digestType),
+      title: edition.title,
       items,
       digestType,
       digestDate,

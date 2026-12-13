@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   BarChart3,
-  BookOpenCheck,
-  Compass,
+  Compass, Brain, Layers, Newspaper, Plus, ListChecks, UploadCloud, ChevronDown,
   Github,
   LayoutDashboard,
   LogOut,
@@ -33,7 +32,10 @@ import { cn } from "@/lib/utils";
 import { GroupEntryDialog } from "@/components/group/group-entry-dialog";
 
 const navLinks = [
-  { href: "/", label: "发现", icon: Compass },
+  { href: "/", label: "精选", icon: Compass },
+  { href: "/?channel=banks", label: "题库", icon: ListChecks },
+  { href: "/?channel=knowledge", label: "知识卡", icon: Brain },
+  { href: "/?channel=digests", label: "资讯", icon: Newspaper },
   { href: "/dashboard", label: "我的学习", icon: LayoutDashboard },
 ];
 
@@ -45,6 +47,8 @@ export function Header() {
   const { data: session } = useSession();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const channel = useSearchParams().get("channel");
+  const current = pathname === "/" && channel ? "/?channel=" + channel : pathname;
   const user = session?.user;
   const visibleNavLinks = user?.isAdmin
     ? [...navLinks, { href: "/admin", label: "总览", icon: BarChart3 }]
@@ -52,43 +56,21 @@ export function Header() {
 
   return (
     <header className="nav-chrome sticky top-0 z-50">
-      <div className="nav-shell mx-auto flex w-full max-w-[1440px] min-w-0 items-center justify-between px-5 sm:px-7 lg:px-10">
-        <Link href="/" className="brand-card flex min-w-0 items-center gap-3">
-          <span className="brand-tile flex size-9 shrink-0 items-center justify-center rounded-md" aria-hidden="true">
-            <BookOpenCheck className="size-5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-base font-bold leading-5 text-foreground">
-              DailyBits
-            </span>
-            <span className="block text-[11px] font-medium leading-4 text-muted-foreground">
-              学习推送
-            </span>
-          </span>
+      <div className="nav-shell mx-auto flex w-full max-w-[1320px] min-w-0 items-center justify-between px-5 sm:px-7 lg:px-10">
+        <Link href="/" className="brand-card flex min-w-0 items-center gap-2">
+          <Layers className="size-7 text-[var(--signal)]" strokeWidth={2.6} aria-hidden />
+          <span className="wordmark" aria-label="DailyBits">Daily<em>Bits</em></span>
         </Link>
 
-        <nav className="nav-pill hidden items-center gap-1 sm:flex">
-          {visibleNavLinks.map((link) => {
-            const Icon = link.icon;
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                data-active={active}
-                className={cn(
-                  "route-tab inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
-                  active
-                    ? ""
-                    : "hover:border-border hover:bg-card/70 hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-                {link.label}
-              </Link>
-            );
-          })}
-          <GroupEntryDialog active={pathname.startsWith("/group/")} className="route-tab h-9 gap-2 px-3 text-sm font-medium" />
+        <nav aria-label="主导航" className="nav-pill ml-8 hidden flex-1 items-center gap-1 lg:flex">
+          {visibleNavLinks.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={current === href ? "page" : undefined}
+              data-active={current === href}
+              className="route-tab inline-flex h-9 items-center rounded-md px-3 text-[15px] transition-colors">
+              {label}
+            </Link>
+          ))}
+          <GroupEntryDialog active={pathname.startsWith("/group/")} className="route-tab ml-auto h-9 gap-2 px-3 text-sm font-medium" />
           <Link
             href="https://github.com/linqiuu/dailybits"
             target="_blank"
@@ -100,9 +82,20 @@ export function Header() {
             <Github className="size-4" aria-hidden />
           </Link>
 
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button className="mx-2 h-9" />}>
+              <Plus aria-hidden /> 创建 <ChevronDown className="size-3.5" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem render={<Link href="/bank/new" />}><UploadCloud />创建题库</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/knowledge/new" />}><Brain />创建知识库</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem render={<Link href="/digest-preview" />}><Newspaper />卡片预览</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {user ? (
             <DropdownMenu>
-              <DropdownMenuTrigger>
+              <DropdownMenuTrigger aria-label="账户菜单">
                 <Avatar className="ml-2 size-9 cursor-pointer border border-border">
                   <AvatarImage src={user.image || ""} alt={user.name || ""} />
                   <AvatarFallback className="bg-secondary text-xs font-medium text-primary">
@@ -154,7 +147,7 @@ export function Header() {
               <Button
                 variant="default"
                 size="icon-lg"
-                className="ml-auto bg-[color:var(--surface-ink)] text-primary-foreground sm:hidden"
+                className="ml-auto bg-[color:var(--surface-ink)] text-primary-foreground lg:hidden"
               />
             }
           >
@@ -164,7 +157,9 @@ export function Header() {
           <SheetContent side="right" className="w-72">
             <SheetTitle className="text-base font-semibold">DailyBits</SheetTitle>
             <nav className="mt-6 flex flex-col gap-2">
-              {visibleNavLinks.map((link) => {
+              {[...visibleNavLinks, { href: "/bank/new", label: "创建题库", icon: UploadCloud },
+                { href: "/knowledge/new", label: "创建知识库", icon: Brain },
+                { href: "/digest-preview", label: "卡片预览", icon: Newspaper }].map((link) => {
                 const Icon = link.icon;
                 return (
                   <Link
@@ -173,7 +168,7 @@ export function Header() {
                     onClick={() => setOpen(false)}
                     className={cn(
                       "inline-flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium",
-                      pathname === link.href
+                      current === link.href
                         ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}

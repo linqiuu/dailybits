@@ -21,7 +21,7 @@ export default function DashboardPage() {
   return (
     <div className="page-enter space-y-8">
       <PageHeader
-        title="我的 DailyBits"
+        title="我的学习"
         action={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -49,7 +49,7 @@ export default function DashboardPage() {
             <SubscriptionList />
             <KnowledgeSubscriptionList />
           </div>
-          <DigestSubscriptionList />
+          <DigestSubscriptionList mine title="资讯订阅" />
         </TabsContent>
         <TabsContent value="created"><CreatedContentList /></TabsContent>
         <TabsContent value="history"><PushHistory /></TabsContent>

@@ -129,6 +129,7 @@ export async function GET(request: NextRequest) {
       prisma.knowledgeBank.findMany({
         where,
         include: {
+          points: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }], take: 1, select: { content: true } },
           creator: {
             select: { id: true, name: true, image: true, uid: true },
           },
@@ -167,8 +168,9 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      banks: banks.map((bank) => ({
+      banks: banks.map(({ points, ...bank }) => ({
         ...bank,
+        sample: points[0]?.content.replace(/^#+\s*/, "").split("\n")[0].slice(0, 150) ?? null,
         isSubscribed: subscribedBankIds.has(bank.id),
       })),
       total,

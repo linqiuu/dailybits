@@ -165,10 +165,13 @@ enum SubscriptionPushOrder {
   RANDOM
 }
 
-enum DigestType {
-  GITHUB_TRENDING
-  AI_NEWS
-  ARXIV_AI_PAPERS
+model DigestChannel {
+  id          String  @id
+  title       String
+  description String
+  repository  String
+  position    Int
+  active      Boolean @default(true)
 }
 
 model Subscription {
@@ -201,7 +204,7 @@ model DigestSubscription {
   id           String     @id @default(cuid())
   targetType   TargetType @default(USER)
   targetId     String
-  digestType   DigestType
+  digestType   String
   pushTimes    String[]   @default(["09:00"])
   isActive     Boolean    @default(true)
   subscriberId String?
@@ -241,7 +244,7 @@ model KnowledgeSubscription {
 
 model DigestCache {
   id         String     @id @default(cuid())
-  digestType DigestType
+  digestType String
   digestDate String
   items      Json
   fetchedAt  DateTime   @default(now())
@@ -363,7 +366,7 @@ model DigestPushLog {
   id         String     @id @default(cuid())
   targetType TargetType @default(USER)
   targetId   String
-  digestType DigestType
+  digestType String
   digestDate String
   pushTime   String     @default("09:00")
   pushedAt   DateTime   @default(now())

@@ -14,10 +14,11 @@ export async function GET() {
     const timezone = "Asia/Shanghai";
     const { start, end } = calendarRange(now, 1, timezone);
     const todayWeekday = isoWeekdayInTimeZone(now, timezone);
+    const channels = await prisma.digestChannel.findMany({ where: { active: true }, select: { id: true } });
     const [questions, knowledge, digests, questionPushes, knowledgePushes, digestPushes, createdQuestionBanksCount, createdKnowledgeBanksCount] = await Promise.all([
       prisma.subscription.findMany({ where: { ...target, isActive: true }, include: { bank: true } }),
       prisma.knowledgeSubscription.findMany({ where: { ...target, isActive: true } }),
-      prisma.digestSubscription.findMany({ where: { ...target, isActive: true, digestType: { in: ["AI_NEWS", "GITHUB_TRENDING"] } } }),
+      prisma.digestSubscription.findMany({ where: { ...target, isActive: true, digestType: { in: channels.map(c => c.id) } } }),
       prisma.pushLog.count({ where: { ...target, pushedAt: { gte: start, lt: end } } }),
       prisma.knowledgePushLog.count({ where: { ...target, pushedAt: { gte: start, lt: end } } }),
       prisma.digestPushLog.count({ where: { ...target, pushedAt: { gte: start, lt: end } } }),

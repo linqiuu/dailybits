@@ -68,9 +68,9 @@ export function GroupDashboard({ groupId, initialTab = "banks" }: { groupId: str
   const { status } = useSession();
   return (
     <div className="page-enter space-y-6">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+      <header className="page-hero flex min-w-0 flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 space-y-2">
-          <h1 className="text-2xl font-semibold">群订阅</h1>
+          <h1 className="text-3xl font-bold leading-tight">群订阅</h1>
           <p className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
             <Users className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="max-w-[64ch] break-all">接收群：<span className="font-medium text-foreground">{groupId}</span></span>

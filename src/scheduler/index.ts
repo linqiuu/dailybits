@@ -2,7 +2,8 @@ import "dotenv/config";
 import cron from "node-cron";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type DeliveryKind } from "../generated/prisma/client.js";
-import Holidays from "date-holidays";
+import { isWorkingDay } from "../lib/subscriptions/workdays.js";
+import { syncCatalog } from "../lib/catalog/sync.js";
 import { drainDeliveryJobs, enqueueDueJobs } from "../lib/push/jobs.js";
 import { validatePushConfiguration } from "../lib/push/adapter.js";
 import { dateKey } from "../lib/time.js";
@@ -18,21 +19,25 @@ console.info(`[Scheduler] Shared push interval: ${pushIntervalMs()} ms`);
 if (!process.env.APP_PUBLIC_URL?.trim()) console.warn("[Scheduler] APP_PUBLIC_URL is not configured; subscription management links will be omitted");
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 const timezone = process.env.SCHEDULER_TIMEZONE || "Asia/Shanghai";
-const calendar = new Holidays(process.env.HOLIDAY_COUNTRY || "CN");
+
 const runningKinds = new Set<DeliveryKind>();
 let stopping = false;
 let syncingAnswers = false;
 
-function nonWorkingDay(date: Date): boolean {
-  if (process.env.SKIP_NON_WORKING_DAYS === "false") return false;
-  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(date);
-  return weekday === "Sat" || weekday === "Sun" || !!calendar.isHoliday(date);
+let syncingCatalog = false;
+function startCatalogSync() {
+  if (stopping || syncingCatalog) return;
+  syncingCatalog = true;
+  void syncCatalog(prisma)
+    .catch(() => console.error("[Scheduler] Catalog synchronization failed; keeping the last validated snapshot"))
+    .finally(() => { syncingCatalog = false; });
 }
 
 async function tick() {
   const now = new Date();
   try {
-    if (nonWorkingDay(now)) {
+    startCatalogSync();
+    if (!isWorkingDay(now, timezone)) {
       await prisma.schedulerState.upsert({ where: { id: "main" }, create: { id: "main", lastTickAt: now }, update: { lastTickAt: now, lastErrorCode: null } });
       return;
     }
@@ -44,7 +49,7 @@ async function tick() {
 }
 
 function startWorkers() {
-  if (stopping || nonWorkingDay(new Date())) return;
+  if (stopping || !isWorkingDay(new Date(), timezone)) return;
   for (const kind of ["QUESTION", "KNOWLEDGE", "DIGEST"] as const) {
     if (runningKinds.has(kind)) continue;
     runningKinds.add(kind);

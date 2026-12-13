@@ -107,9 +107,9 @@ export default function NewKnowledgeBankPage() {
       <form
         id="new-knowledge-form"
         onSubmit={handleSubmit}
-        className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"
+        className="creation-layout grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
       >
-        <WorkbenchPanel className="space-y-5">
+        <WorkbenchPanel padded={false} className="space-y-5">
           <section className="space-y-4">
             <div className="flex items-center gap-2">
               <FileText className="size-4 text-primary" aria-hidden />

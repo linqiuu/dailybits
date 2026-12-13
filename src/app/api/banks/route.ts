@@ -166,11 +166,12 @@ export async function GET(request: NextRequest) {
       prisma.questionBank.findMany({
         where,
         include: {
+          questions: { where: { status: "PUBLISHED" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { content: true } },
           creator: {
             select: { id: true, name: true, image: true, uid: true },
           },
           _count: {
-            select: { questions: true },
+            select: { questions: ownerIsMine ? true : { where: { status: "PUBLISHED" } } },
           },
         },
         orderBy: ownerIsMine
@@ -249,8 +250,9 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      banks: banks.map((b) => ({
+      banks: banks.map(({ questions, ...b }) => ({
         ...b,
+        sample: questions[0]?.content.slice(0, 150) ?? null,
         isSubscribed: subscribedBankIds.has(b.id),
         answerCount: answerCountByBank.get(b.id) ?? 0,
         correctAnswerCount: correctAnswerCountByBank.get(b.id) ?? 0,

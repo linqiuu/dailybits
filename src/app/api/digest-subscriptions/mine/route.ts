@@ -1,3 +1,4 @@
+import { listChannels } from "@/lib/catalog/channels";
 import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth";
 import { buildDigestSubscriptionCounts } from "@/lib/digest/subscription-counts";
@@ -28,6 +29,7 @@ export async function GET() {
 
     return NextResponse.json({
       subscriptions,
+      ...await listChannels(true, subscriptions),
       subscriberCounts: buildDigestSubscriptionCounts(countRows),
     });
   } catch (error) {

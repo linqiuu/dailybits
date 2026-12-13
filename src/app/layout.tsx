@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -18,17 +19,11 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className="antialiased">
-        <template
-          data-impeccable-direction="d1f8fdbb"
-          dangerouslySetInnerHTML={{
-            __html:
-              "<!-- DailyBits is a content-first learning catalogue: compact navigation, real descriptions, inline metadata and progressive subscription settings. No decorative charts or technical identifiers. -->",
-          }}
-        />
+
         <Providers>
           <div className="app-stage flex min-h-screen flex-col">
-            <Header />
-            <main className="mx-auto box-border w-full min-w-0 max-w-[1440px] flex-1 px-5 py-7 sm:px-7 lg:px-10 lg:py-9">
+            <Suspense fallback={<div className="nav-shell" />}><Header /></Suspense>
+            <main className="mx-auto box-border w-full min-w-0 max-w-[1320px] flex-1 px-5 py-7 sm:px-7 lg:px-10 lg:py-9">
               {children}
             </main>
             <Footer />

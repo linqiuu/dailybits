@@ -1,10 +1,7 @@
+import { listChannels, parseChannel } from "@/lib/catalog/channels";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth";
 import { canManageSubscription } from "@/lib/content/access";
-import {
-  SUBSCRIBABLE_DIGEST_TYPES,
-  isSubscribableDigestType,
-} from "@/lib/digest/options";
 import { buildDigestSubscriptionCounts } from "@/lib/digest/subscription-counts";
 import { prisma } from "@/lib/prisma";
 import { getSubscriptionReuseAction } from "@/lib/subscriptions/reuse";
@@ -13,18 +10,7 @@ import {
   DEFAULT_DIGEST_PUSH_TIMES,
   MAX_DIGEST_SUBSCRIPTIONS_PER_TARGET,
   MAX_PUSH_TIMES_PER_SUBSCRIPTION,
-  type DigestType,
 } from "@/types";
-
-function parseDigestType(value: unknown): DigestType | NextResponse {
-  if (!isSubscribableDigestType(value)) {
-    return NextResponse.json(
-      { error: `digestType must be ${SUBSCRIBABLE_DIGEST_TYPES.join(" or ")}` },
-      { status: 400 },
-    );
-  }
-  return value as DigestType;
-}
 
 function parsePushTimes(value: unknown): string[] | NextResponse {
   const times =
@@ -91,6 +77,7 @@ export async function GET(
       count: groupSubscriptions.length,
       subscribedTypes: groupSubscriptions.map((sub) => sub.digestType),
       limit: MAX_DIGEST_SUBSCRIPTIONS_PER_TARGET,
+      ...await listChannels(true, subscriptions),
       subscriberCounts: buildDigestSubscriptionCounts(countRows),
     });
   } catch (error) {
@@ -116,7 +103,7 @@ export async function POST(
     if (!isGroupId(groupId)) return NextResponse.json({ error: "群号无效" }, { status: 400 });
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "请求内容无效" }, { status: 400 });
-    const digestType = parseDigestType((body as { digestType?: unknown }).digestType);
+    const digestType = await parseChannel((body as { digestType?: unknown }).digestType);
     if (digestType instanceof NextResponse) return digestType;
 
     const pushTimes = parsePushTimes((body as { pushTimes?: unknown }).pushTimes);

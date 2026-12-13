@@ -11,5 +11,5 @@ const source = readFileSync(
 
 test("dashboard renders digest subscription list", () => {
   assert.match(source, /DigestSubscriptionList/);
-  assert.match(source, /<DigestSubscriptionList\s*\/>/);
+  assert.match(source, /<DigestSubscriptionList mine title="资讯订阅"\s*\/>/);
 });

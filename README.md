@@ -8,6 +8,8 @@ DailyBits 是一个面向碎片化学习场景的知识推送平台，支持题�
 
 ## 核心能力
 
+首页精选显示真实日报、已发布的试题和知识摘录。当天未出刊时可阅读标明日期的往期，定时推送只使用当天内容。试答仅在浏览器内展示解析，不改变推送进度和 IM 答题统计。题库、知识卡、资讯可从顶栏分别浏览和订阅；创建与卡片预览在「创建」菜单内。
+
 - 题库管理：创建、编辑、删除与发布题目，支持可见性控制（私有 / 公开 / 部门可见）
 - 部门范围：按 Directory v1 部门搜索保存稳定部门 ID，并保留展示名用于界面回显
 - 多源录入：手动输入、JSON 批量导入、文本生成、文件导入、URL 解析
@@ -216,7 +218,7 @@ Scheduler 没有浏览器请求，不能可靠推断公网/内网访问域名；
 
 当 `PUSH_PROVIDER=card-service` 时，DailyBits 会把题目推送到 card-service `/send/qa`，并传入 `source_system=dailybits` 与 `business_id=Question.id`。如果配置了 `CARD_SERVICE_QA_ANSWER_CALLBACK_URL`，还会把答题回调地址和密钥随发卡请求传给 card-service。
 
-AI 新闻、GitHub 热榜和知识卡片会通过公司 Messaging v1 `POST /messaging/v1/cards/send` 发送 Markdown 卡片。Digest 内容使用翻页卡片，`content` 直接传 Markdown 数组；默认每页 3 条、最多 4 页。每次业务发送都会带 `Idempotency-Key`，429/503/网络超时会按 `Retry-After` 或指数退避重试，401/403/400 不会自动重试。`INNER_API_KEY` 只从环境变量读取，不要提交到仓库或日志。
+AI 新闻、GitHub 热榜和知识卡片会通过公司 Messaging v1 `POST /messaging/v1/cards/send` 发送 Markdown 卡片。Digest 内容使用翻页卡片，`content` 直接传 Markdown 数组；默认每页 3 条、最多 4 页。每次业务发送都会带 `Idempotency-Key`，定时推送遇到 429/503 会按 `Retry-After` 或指数退避重试，超时或受理结果不明标记 UNKNOWN，不自动重发，401/403/400 不会自动重试。`INNER_API_KEY` 只从环境变量读取，不要提交到仓库或日志。
 
 推荐配置：
 
@@ -238,6 +240,8 @@ INNER_API_KEY=...
 
 ## Docker 部署
 
+**内网上线或从旧版升级：** 先按[内部部署、验收与回滚手册](docs/deployment-docker-compose.md)操作。使用本地构建后发布的 GHCR 固定版本，先备份，再升级数据库与应用，最后启动调度器。以下是源码构建方式。
+
 项目已提供容器化配置，可一键启动 `Web + Scheduler + PostgreSQL`。同栈部署和迁库流程见 [docs/deployment-docker-compose.md](docs/deployment-docker-compose.md)。
 
 ### 1. 准备环境变量
@@ -257,19 +261,13 @@ cp .env.example .env
 
 > 容器启动脚本从统一 `POSTGRES_*` 构建数据库 URL，并编码密码，不需要手动维护两套配置。仅连接外部库时设置 `DOCKER_DATABASE_URL`。PG 默认没有宿主机端口；Web 默认绑定 `127.0.0.1:3000`。跨机器网关接入时用 `APP_BIND_IP` 指定内网监听地址，并通过防火墙限制来源。
 
-### AI 新闻源
+### GitHub 内容目录
 
-默认 `AI_NEWS_PROVIDER=aihot`、`AIHOT_DIGEST_MODE=daily`，每天固定推送时会读取 AIHOT v1 日报接口 `/api/v1/dailies/{YYYY-MM-DD}`，仅接受与推送日期一致的日报。
+默认由 Scheduler 每 15 分钟只读同步 [dailybits-content](https://github.com/linqiuu/dailybits-content) 的 main 分支。设置 `CONTENT_REPOSITORY=owner/repo` 和 `CONTENT_SYNC_MINUTES=15` 可切换公开仓或调整间隔。无需 GitHub 密钥。只消费该仓库的 catalog.json、题库、知识卡和当天日报，不访问 Issue、不生产资讯、不向 GitHub 回写。旧新闻源配置不再控制定时推送。
 
-AIHOT 的旧 `/api/public/*` 外部接口已发布停服计划，本项目只使用 `/api/v1/*`。`AIHOT_DIGEST_MODE=selected` 可切换为 `/api/v1/items?mode=selected`，默认窗口为 `AIHOT_ITEMS_WINDOW=24h`、时间口径为 `AIHOT_ITEMS_BY=timeline`。
+在目录中添加栏目后，下一次成功同步即可个人或群组订阅。题库、知识库按来源 + 稳定 ID 匹配，网页内部创建或导入的同名库不会被接管。日报只读取北京时间当天，不补发旧闻，已同步的历史版本可以在卡片预览中按日期查看。切换前务必先准备好正式日报。
 
-内网可设置 `AI_NEWS_PROVIDER=qbitai`，继续使用现有 AI 新闻订阅。新部署的示例配置选择量子位；未显式配置的旧部署仍使用 AIHOT。网页和调度服务应使用同一份配置，无需迁移数据库。
-
-量子位使用官网文章接口，按北京时间 `QBITAI_CUTOFF_TIME=09:30` 取前 24 小时发布的文章（含起点，不含终点），周一也不向上周五延伸。仍只在工作日推送。首个到期任务生成并缓存当期，早于截点的任务等到截点，之后的订阅复用当期。建议将截点设在最早订阅时间之前。最多 12 篇，每页 3 篇；按链接和规范化标题去重，过滤明显的活动预告，优先选技术类标题。配置 LLM 时从正文提炼中文简讯，否则截取同一篇原文作短摘。
-
-两种来源都不自动切源或补发旧闻。量子位当期没有入选内容则跳过，网络故障记录并按现有策略重试同一期（默认失败冷却 180 分钟）。量子位与 AIHOT 的缓存不能混用。
-
-只读回放：`node --import tsx scripts/preview-qbitai.ts 2026-11-27`（可传多个已截稿日期）。输出抓取数、入选数和实际分页正文，不写数据库、不发送 IM。要在已部署的内网环境验证连通性，可在同版本 scheduler 容器内执行此命令。
+详见 [部署与切换](docs/deployment-docker-compose.md#内容目录与旧版切换)。
 
 ### 2. 构建并启动
 
@@ -284,7 +282,7 @@ docker compose up --build -d
 - `scheduler`：定时推送调度进程
 - `db`：PostgreSQL 16
 
-内部环境可在 `.env` 配置 `OUTBOUND_PROXY_URL`（GitHub、新闻、论文和外部模型请求），以及 `NPM_REGISTRY` / `APT_MIRROR` 等构建镜像源；均可不额外配置。内部卡片和 Directory/Messaging 接口保持直连。详细说明、构建凭证和私有 CA 配置见 [Docker Compose 部署文档](docs/deployment-docker-compose.md#代理和内部镜像源)。
+内部环境可在 `.env` 配置 `OUTBOUND_PROXY_URL`（GitHub 内容目录和外部模型请求），以及 `NPM_REGISTRY` / `APT_MIRROR` 等构建镜像源；均可不额外配置。内部卡片和 Directory/Messaging 接口保持直连。详细说明、构建凭证和私有 CA 配置见 [Docker Compose 部署文档](docs/deployment-docker-compose.md#代理和内部镜像源)。
 
 ### 3. 查看日志
 

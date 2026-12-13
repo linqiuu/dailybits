@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BookMarked, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { isGroupId } from "@/lib/groups/identity";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ import {
   DEFAULT_KNOWLEDGE_PUSH_TIMES,
   MAX_KNOWLEDGE_SUBSCRIPTIONS_PER_TARGET,
 } from "@/types";
-import { SubscriptionPolicyFields } from "@/components/bank/subscription-policy-fields";
+import { AdvancedPolicyFields } from "@/components/bank/subscription-policy-fields";
 import type { LearningSubscriptionMode, SubscriptionPushOrder } from "@/types";
 
 export interface KnowledgeCardProps {
@@ -33,6 +33,7 @@ export interface KnowledgeCardProps {
   pointCount: number;
   subscriberCount: number;
   recommendedSubscriptionMode?: LearningSubscriptionMode;
+  actionOnly?: boolean;
   isLoggedIn?: boolean;
   isSubscribed?: boolean;
   subscriptionCount?: number;
@@ -49,6 +50,7 @@ export function KnowledgeCard({
   pointCount,
   subscriberCount,
   recommendedSubscriptionMode = "FOLLOW_UPDATES",
+  actionOnly,
   isLoggedIn = false,
   isSubscribed = false,
   subscriptionCount = 0,
@@ -104,6 +106,7 @@ export function KnowledgeCard({
 
   return (
     <LearningCatalogCard
+      actionOnly={actionOnly}
       href={`/knowledge/${id}`}
       title={title}
       description={description}
@@ -111,8 +114,6 @@ export function KnowledgeCard({
       count={pointCount}
       countLabel="张知识卡"
       subscribers={subCount}
-      icon={BookMarked}
-      tone="teal"
       schedule="订阅时设置推送时间"
       subscribed={subscribed}
       action={isLoggedIn ? (
@@ -131,7 +132,7 @@ export function KnowledgeCard({
               }
               setOpen(next);
             }}>
-              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-2.5 text-primary" />}>
+              <DialogTrigger render={<Button variant="outline" className="h-8 gap-1 px-3" />}>
                 <Plus className="size-3.5" aria-hidden />
                 {targetType === "GROUP" ? "订阅到群" : "订阅"}
               </DialogTrigger>
@@ -141,8 +142,8 @@ export function KnowledgeCard({
                   {targetType === "GROUP" ? <DialogDescription className="break-all">接收群：{targetId}</DialogDescription> : null}
                 </DialogHeader>
                 <div className="space-y-4">
-                  <SubscriptionPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} disabled={loading} />
                   <PushTimeFields times={pushTimes} onChange={setPushTimes} disabled={loading} />
+                  <AdvancedPolicyFields mode={mode} onModeChange={setMode} pushOrder={pushOrder} onPushOrderChange={setPushOrder} disabled={loading} />
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>

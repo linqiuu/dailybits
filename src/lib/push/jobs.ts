@@ -1,10 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type DeliveryJob, type PrismaClient } from "../../generated/prisma/client";
 import { canSubscribeContent } from "../content/access";
-import { getDigestFetchFailureCooldownMs, getDigestItemsForDate, getDigestTitle } from "../digest/delivery";
-import { isDeliverableDigestType } from "../digest/options";
-import { getAiNewsDigestCacheDate, getAiNewsProvider } from "../digest/sources";
-import { qbitaiWindow } from "../digest/qbitai";
+import { readEdition } from "../catalog/protocol";
 import { runnableSubscriptionWhere, selectLearningQuestion, selectLearningKnowledge, settleQuestionSubscription, settleKnowledgeSubscription } from "../subscriptions/lifecycle";
 import { isoWeekdayInTimeZone, isValidPushTime } from "../subscriptions/schedule";
 import { isWorkingDay } from "../subscriptions/workdays";
@@ -14,7 +11,7 @@ import { buildPayload } from "./payload";
 import { waitForPushSlot } from "./pacing";
 import { withSubscriptionManagement } from "./subscription-management";
 
-type StoredPayload = { payload: AnyPushPayload; cycle?: number; generation?: number };
+type StoredPayload = { payload: AnyPushPayload; cycle?: number; generation?: number; editionCommit?: string };
 export const DELIVERY_WINDOW_MS = () => Math.max(1, Math.min(1440, Number(process.env.SCHEDULER_CATCH_UP_MINUTES) || 360)) * 60000;
 const MAX_ATTEMPTS = 8;
 const LEASE_MS = 15 * 60000;
@@ -42,9 +39,9 @@ export async function enqueueDueJobs(prisma: PrismaClient, now: Date, timezone: 
       const scheduledAt = atZonedTime(day, pushTime, timezone);
       if (weekdays && !weekdays.includes(isoWeekdayInTimeZone(scheduledAt, timezone))) continue;
       if (scheduledAt < earliest || scheduledAt > now || scheduledAt < (sub.startedAt ?? sub.createdAt) || !isWorkingDay(scheduledAt, timezone)) continue;
-      const readyAt = sub.digestType === "AI_NEWS" && getAiNewsProvider() === "qbitai"
-        ? Math.max(+scheduledAt, +qbitaiWindow(getAiNewsDigestCacheDate(scheduledAt, "Asia/Shanghai")).end) : +scheduledAt;
-      rows.push({ id: randomUUID(), dedupeKey: jobDedupeKey(kind, sub.id, day, pushTime), kind, subscriptionId: sub.id, subscriptionGeneration: sub.generation ?? 0, targetType: sub.targetType, targetId: sub.targetId, scheduleDate: day, pushTime, scheduledAt, expiresAt: new Date(readyAt + DELIVERY_WINDOW_MS()), nextAttemptAt: new Date(Math.max(+now, readyAt)) });
+      const deadline = +scheduledAt + DELIVERY_WINDOW_MS();
+      const expiresAt = kind === "DIGEST" ? Math.min(deadline, +atZonedTime(day, "23:59", timezone) + 60000) : deadline;
+      rows.push({ id: randomUUID(), dedupeKey: jobDedupeKey(kind, sub.id, day, pushTime), kind, subscriptionId: sub.id, subscriptionGeneration: sub.generation ?? 0, targetType: sub.targetType, targetId: sub.targetId, scheduleDate: day, pushTime, scheduledAt, expiresAt: new Date(expiresAt), nextAttemptAt: now });
     }
   }
   for (const sub of questions) {
@@ -52,7 +49,7 @@ export async function enqueueDueJobs(prisma: PrismaClient, now: Date, timezone: 
     add("QUESTION", sub, sub.bank.subscriptionScheduleMode === "FIXED" ? sub.bank.subscriptionPushTimes : sub.pushTimes, weekdays);
   }
   for (const sub of knowledge) add("KNOWLEDGE", sub, sub.pushTimes);
-  for (const sub of digests) if (isDeliverableDigestType(sub.digestType)) add("DIGEST", sub, sub.pushTimes);
+  for (const sub of digests) add("DIGEST", sub, sub.pushTimes);
   await prisma.$transaction(async (tx) => {
     if (rows.length) await tx.deliveryJob.createMany({ data: rows, skipDuplicates: true });
     await tx.schedulerState.upsert({ where: { id: "main" }, create: { id: "main", lastTickAt: now }, update: { lastTickAt: now, lastErrorCode: null } });
@@ -69,6 +66,12 @@ export async function claimJob(prisma: PrismaClient, now: Date, kind?: DeliveryJ
       WHERE candidate."status" = 'PENDING' AND candidate."nextAttemptAt" <= ${now}
         AND (${kind ?? null}::"DeliveryKind" IS NULL OR candidate."kind" = ${kind ?? null}::"DeliveryKind")
         AND (candidate."expiresAt" > ${now} OR candidate."receipt" IS NOT NULL)
+        AND (candidate."kind" <> 'DIGEST' OR candidate."payload" IS NOT NULL OR EXISTS (
+          SELECT 1 FROM "DigestSubscription" s JOIN "DigestCache" c ON c."digestType" = s."digestType"
+          JOIN "DigestChannel" d ON d.id = s."digestType" AND d.active
+          WHERE s.id = candidate."subscriptionId" AND c."digestDate" = candidate."scheduleDate"
+            AND c.items->>'kind' = 'github-v1' AND c.items->>'repository' = d.repository
+        ))
         AND NOT EXISTS (SELECT 1 FROM "DeliveryJob" busy
           WHERE busy."kind" = candidate."kind" AND busy."subscriptionId" = candidate."subscriptionId"
             AND (busy."status" = 'PROCESSING' OR (busy."status" = 'PENDING'
@@ -114,12 +117,18 @@ async function preparePayload(prisma: PrismaClient, job: DeliveryJob, timezone: 
     return { payload: withSubscriptionManagement({ receiver, title: sub.bank.title, items: [point.content], knowledgeBankId: sub.bankId, knowledgePointId: point.id, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId), generation: sub.generation };
   }
   const sub = await prisma.digestSubscription.findUnique({ where: { id: job.subscriptionId } });
-  if (!sub?.isActive || !isDeliverableDigestType(sub.digestType)) return null;
-  if (await prisma.digestPushLog.findUnique({ where: { targetType_targetId_digestType_digestDate_pushTime: { targetType: job.targetType, targetId: job.targetId, digestType: sub.digestType, digestDate: job.scheduleDate, pushTime: job.pushTime } } })) return null;
-  const contentDate = sub.digestType === "AI_NEWS" ? getAiNewsDigestCacheDate(job.scheduledAt, timezone) : job.scheduleDate;
-  const items = await getDigestItemsForDate(prisma, sub.digestType, contentDate, { signalEmptyEdition: true });
-  if (!items.length) throw new Error("CONTENT_TEMPORARILY_UNAVAILABLE");
-  return { payload: withSubscriptionManagement({ receiver, title: getDigestTitle(sub.digestType), items, digestType: sub.digestType, digestDate: contentDate, idempotencyKey: job.dedupeKey }, job.targetType, job.targetId) };
+  if (!sub?.isActive || !sub.pushTimes.includes(job.pushTime) || dateKey(new Date(), timezone) !== job.scheduleDate) return null;
+  if (await prisma.digestPushLog.findFirst({ where: {
+    targetType: job.targetType, targetId: job.targetId, digestType: sub.digestType, digestDate: job.scheduleDate,
+  } })) return null;
+  const key = { digestType: sub.digestType, digestDate: job.scheduleDate };
+  const cache = await prisma.digestCache.findUnique({ where: { digestType_digestDate: key } });
+  const edition = readEdition(cache?.items);
+  if (!edition) return null;
+  if (!edition.pages.length) throw new Error("EMPTY_NEWS_EDITION");
+  return { editionCommit: edition.commit, payload: withSubscriptionManagement({
+    receiver, title: edition.title, items: edition.pages, ...key, idempotencyKey: job.dedupeKey,
+  }, job.targetType, job.targetId) };
 }
 
 async function stillActive(prisma: PrismaClient, job: DeliveryJob, stored: StoredPayload): Promise<boolean> {
@@ -135,7 +144,15 @@ async function stillActive(prisma: PrismaClient, job: DeliveryJob, stored: Store
     const point = pointId ? await prisma.knowledgePoint.findUnique({ where: { id: pointId }, select: { bankId: true } }) : null;
     return !!sub?.isActive && sub.generation === (stored.generation ?? 0) && job.scheduledAt >= sub.startedAt && point?.bankId === sub.bankId && (sub.mode === "FOLLOW_UPDATES" || sub.editionPointIds.includes(pointId!)) && await allowedFor(prisma, job, sub.bank);
   }
-  return !!(await prisma.digestSubscription.findUnique({ where: { id: job.subscriptionId } }))?.isActive;
+  if (!stored.editionCommit || !("digestType" in stored.payload) || job.scheduleDate !== dateKey(new Date(), "Asia/Shanghai")) return false;
+  const { digestType, digestDate } = stored.payload;
+  const [sub, channel, cache] = await Promise.all([
+    prisma.digestSubscription.findUnique({ where: { id: job.subscriptionId } }),
+    prisma.digestChannel.findUnique({ where: { id: digestType } }),
+    prisma.digestCache.findUnique({ where: { digestType_digestDate: { digestType, digestDate } } }),
+  ]);
+  return !!sub?.isActive && sub.digestType === digestType && sub.pushTimes.includes(job.pushTime) &&
+    !!channel?.active && readEdition(cache?.items, channel.repository)?.commit === stored.editionCommit;
 }
 
 async function finishAccepted(prisma: PrismaClient, job: DeliveryJob, stored: StoredPayload, receipt: Extract<PushResult, { ok: true }>) {
@@ -207,7 +224,7 @@ async function processJob(prisma: PrismaClient, job: DeliveryJob, timezone: stri
           lastErrorCode: canRetry ? "LOCAL_RECORDING_RETRY" : "LOCAL_RECORDING_EXHAUSTED",
           nextAttemptAt: retryAt(new Date(), job.attempts), lockToken: null, lockedAt: null },
       });
-    } else await reschedule(prisma, job, { ok: false, code, retryable: code !== "DELIVERY_EXPIRED", retryAfterMs: code === "CONTENT_TEMPORARILY_UNAVAILABLE" ? getDigestFetchFailureCooldownMs() : undefined });
+    } else await reschedule(prisma, job, { ok: false, code, retryable: code !== "DELIVERY_EXPIRED" });
   } finally { clearInterval(heartbeat); }
 }
 
@@ -220,6 +237,10 @@ async function reschedule(prisma: PrismaClient, job: DeliveryJob, failure: Extra
 export async function drainDeliveryJobs(prisma: PrismaClient, timezone: string, kind?: DeliveryJob["kind"]): Promise<void> {
   const now = new Date();
   await prisma.deliveryJob.updateMany({ where: { status: "PROCESSING", lockedAt: { lt: new Date(now.getTime() - LEASE_MS) } }, data: { status: "PENDING", lockToken: null, lockedAt: null, nextAttemptAt: now } });
+  await prisma.deliveryJob.updateMany({
+    where: { kind: "DIGEST", status: "PENDING", attempts: 0, expiresAt: { lte: now } },
+    data: { status: "CANCELLED", lastErrorCode: "EDITION_WINDOW_CLOSED" },
+  });
   await prisma.deliveryJob.updateMany({ where: { status: "PENDING", expiresAt: { lte: now }, receipt: { equals: Prisma.DbNull } }, data: { status: "FAILED", lastErrorCode: "DELIVERY_EXPIRED" } });
   const perTick = Math.max(1, Math.min(200, Number(process.env.SCHEDULER_BATCH_SIZE) || 50));
   for (let index = 0; index < perTick; index++) {

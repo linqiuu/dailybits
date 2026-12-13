@@ -14,6 +14,7 @@ interface KnowledgeBank {
   id: string;
   title: string;
   description: string | null;
+  sample?: string | null;
   subscriberCount: number;
   creator: { id: string; name: string | null; image: string | null; uid?: string | null };
   _count: { points: number };
@@ -125,8 +126,8 @@ export function KnowledgeExplorer({
           <div
             className={
               layout === "list"
-                ? "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                : "grid grid-cols-1 gap-4 md:grid-cols-2"
+                ? "catalog-grid"
+                : "grid grid-cols-1 gap-x-6 md:grid-cols-2"
             }
           >
             {data.banks.map((bank) => (
@@ -134,7 +135,7 @@ export function KnowledgeExplorer({
                 <KnowledgeCard
                   id={bank.id}
                   title={bank.title}
-                  description={bank.description}
+                  description={bank.sample ? "节选 · " + bank.sample : bank.description}
                   creator={bank.creator}
                   recommendedSubscriptionMode={bank.recommendedSubscriptionMode}
                   pointCount={bank._count.points}
